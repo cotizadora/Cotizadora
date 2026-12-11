@@ -1,0 +1,15 @@
+{
+ "name": "Orden de Despacho - Portabilidad con Equipo",
+ "short_name": "Orden Despacho",
+ "start_url": "./index.html",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "portrait",
+ "background_color": "#F1EEF4",
+ "theme_color": "#3E1051",
+ "lang": "es-CL",
+ "icons": [
+  {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+  {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}
+ ]
+}
