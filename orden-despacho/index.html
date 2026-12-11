@@ -208,6 +208,16 @@ ol.campos{margin:0 0 8px;padding-left:24px;font-size:14px;line-height:1.6}
   <textarea id="txtAuto" placeholder="O pega aquí el texto manualmente..."></textarea>
   <div class="btns2" style="margin-top:10px"><button class="btn chico" onclick="detectarTexto()">Detectar datos</button><button class="btn chico gris" onclick="txtAuto.value='';resDet.innerHTML=''">Limpiar</button></div>
  </div>
+ <div class="tarjeta"><h2>¿Llegó desordenado?</h2>
+  <p class="ayuda">1. Copia el mensaje de WhatsApp. 2. Toca «Ordenar con ChatGPT»: se copia el prompt con el mensaje incluido y se abre ChatGPT. 3. Pega allá, copia la respuesta y vuelve aquí a «Pegar desde portapapeles».</p>
+  <button class="btn" onclick="ordenarConGPT()">Ordenar con ChatGPT</button>
+  <button class="btn sec chico" style="margin-bottom:10px" onclick="copiarPrompt()">Solo copiar el prompt</button>
+  <details><summary>Formato que reconoce mejor</summary>
+   <pre class="plantilla" id="plantillaEtq"></pre>
+   <p class="ayuda">Un dato por línea con su etiqueta. Si falta algo, un guion (-). Varias líneas a portar se separan con «/». Para varios clientes, deja una línea en blanco entre cada uno y pégalos en la pestaña Lote.</p>
+   <button class="btn gris chico" onclick="copiarTexto(PLANTILLA_ETQ,'Plantilla copiada')">Copiar plantilla</button>
+  </details>
+ </div>
  <div class="tarjeta" id="cajaDet" style="display:none"><h2>Datos reconocidos</h2>
   <ul class="detect" id="resDet"></ul>
   <div class="btns2" style="margin-top:12px"><button class="btn chico" onclick="aplicarDeteccion(false)">Usar y revisar</button><button class="btn chico sec" onclick="aplicarDeteccion(true)">Usar y ver PDF</button></div>
@@ -225,6 +235,7 @@ ol.campos{margin:0 0 8px;padding-left:24px;font-size:14px;line-height:1.6}
    <p class="ayuda">Varias líneas a portar en un mismo dato se separan con «/». Un dato vacío se deja en blanco con comas (dos comas seguidas) o con un guion (-) cuando va un dato por línea. En formato por línea también puedes usar etiquetas («RUT: ...») y el orden deja de importar. Si una fila trae encabezados (Nombre, RUT...), se usan esos nombres. También acepta punto y coma o tabulación (copiado desde Excel).</p>
    <div class="btns2"><button class="btn chico gris" onclick="copiarPlantilla('coma')">Copiar ejemplo comas</button><button class="btn chico gris" onclick="copiarPlantilla('linea')">Copiar ejemplo líneas</button></div>
   </details>
+  <button class="btn sec" onclick="ordenarConGPT()">Ordenar varios con ChatGPT</button>
   <button class="btn" onclick="pegarLote()">Pegar desde portapapeles</button>
   <textarea id="txtLote" placeholder="Pega aquí las órdenes..."></textarea>
   <button class="btn" style="margin-top:10px" onclick="procesarLote()">Procesar lote</button>
@@ -938,7 +949,7 @@ function etiquetas(texto){
  for(const[k,a]of lista){const rx=new RegExp("(^|[\\s,;\\n(])"+sinTildes(a).replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"\\s*(?:[:=]|\\s-\\s)","gi");let m;
   while((m=rx.exec(t))){const ini=m.index+m[1].length,fin=m.index+m[0].length;if(!encontrados.some(e=>ini<e.fin&&fin>e.ini))encontrados.push({k,ini,fin})}}
  encontrados.sort((a,b)=>a.ini-b.ini);
- const r={};encontrados.forEach((e,i)=>{const hasta=i+1<encontrados.length?encontrados[i+1].ini:texto.length;let val=texto.slice(e.fin,hasta);val=val.split("\n")[0].replace(/^[\s:=\-]+|[\s,;.]+$/g,"").trim();if(val&&r[e.k]==null)r[e.k]=val});
+ const r={};encontrados.forEach((e,i)=>{const hasta=i+1<encontrados.length?encontrados[i+1].ini:texto.length;let val=texto.slice(e.fin,hasta);val=val.split("\n")[0].replace(/^[\s:=\-]+|[\s,;.]+$/g,"").trim();if(/^[-–—]$/.test(val))val="";if(val&&r[e.k]==null)r[e.k]=val});
  return r;
 }
 function buscarComuna(texto){
@@ -1020,6 +1031,72 @@ function detectar(texto){
  if(R.plan){const p=planesLista().find(x=>sinTildes(x.n)===sinTildes(R.plan));if(p&&p.v!=null&&!R.valorPlan)R.valorPlan=String(p.v)}
  R.plazo=lab.plazo||"";R.recibe=lab.recibe||"";
  return R;
+}
+const PLANTILLA_ETQ=`Nombre: Camila Rojas Pérez
+RUT: 15.432.876-9
+Dirección: Los Pajaritos 3456
+Comuna: Maipú
+Teléfono: 987654321
+Correo: camila.rojas@gmail.com
+Líneas: 987654321 / 912345678
+Compañía: Entel
+Modelo: Samsung A17
+Pie: 0
+Cuotas: 24
+Valor cuota: 9990
+Forma de pago: Sin pie
+Plan: Plan Libre
+Valor plan: 15990
+Plazo: 48 horas hábiles
+Recibe: -`;
+const PROMPT_GPT=`Ordena los datos del cliente que te pego al final para una orden de despacho de portabilidad con equipo. Responde SOLO con este formato, dentro de un bloque de código, un dato por línea, en este orden y con estas etiquetas exactas, sin comentarios ni texto adicional:
+
+Nombre:
+RUT:
+Dirección:
+Comuna:
+Teléfono:
+Correo:
+Líneas:
+Compañía:
+Modelo:
+Pie:
+Cuotas:
+Valor cuota:
+Forma de pago:
+Plan:
+Valor plan:
+Plazo:
+Recibe:
+
+Reglas:
+1. Si un dato no aparece, escribe un guion (-). No inventes ni supongas datos.
+2. RUT con puntos y guion, por ejemplo 12.345.678-9.
+3. Dirección: solo calle, número y depto si lo hay. La comuna va aparte en Comuna.
+4. Teléfono: el número de contacto del cliente, 9 dígitos, sin +56 ni espacios.
+5. Líneas: los números que se van a portar, 9 dígitos cada uno, separados por " / ".
+6. Compañía: la compañía de origen de esas líneas (Entel, Movistar, Claro, Virgin, Mundo u otra).
+7. Pie, Valor cuota y Valor plan: solo números, sin signo $ ni puntos.
+8. Cuotas: solo la cantidad de cuotas.
+9. Forma de pago: Efectivo, Débito, Crédito, Transferencia o Sin pie.
+10. Recibe: solo si otra persona recibe el equipo; si no, un guion (-).
+11. Si hay varios clientes, repite el bloque completo para cada uno y deja una línea en blanco entre bloques.
+
+Datos:
+`;
+async function copiarTexto(s,msg){try{await navigator.clipboard.writeText(s);aviso(msg||"Copiado");return true}catch(e){const ta=document.createElement("textarea");ta.value=s;ta.style.cssText="position:fixed;left:-9999px";document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand("copy")}catch(_){}ta.remove();aviso(ok?(msg||"Copiado"):"No se pudo copiar",ok?2200:3500);return ok}}
+async function textoFuente(){
+ const enLote=$("v-lote").classList.contains("on");
+ let s=(enLote?$("txtLote"):$("txtAuto")).value.trim();
+ if(!s){try{s=(await navigator.clipboard.readText()||"").trim()}catch(e){}}
+ return s;
+}
+async function copiarPrompt(){const s=await textoFuente();await copiarTexto(PROMPT_GPT+(s||"[pega aquí el mensaje del cliente]"),s?"Prompt copiado con el mensaje incluido":"Prompt copiado. Pega el mensaje al final en ChatGPT")}
+async function ordenarConGPT(){
+ const s=await textoFuente();const p=PROMPT_GPT+(s||"");
+ await copiarTexto(p,s?"Prompt copiado con el mensaje. Pégalo en ChatGPT":"Prompt copiado. En ChatGPT pega el mensaje al final");
+ const url="https://chatgpt.com/"+(s&&p.length<6000?"?q="+encodeURIComponent(p):"");
+ setTimeout(()=>window.open(url,"_blank"),350);
 }
 let ULTIMA=null;
 async function pegarYDetectar(){
@@ -1168,6 +1245,7 @@ if(location.protocol==="https:"&&"serviceWorker"in navigator)navigator.serviceWo
 if(location.protocol==="file:")$("manifestLink").remove();
 
 /* inicio */
+$("plantillaEtq").textContent=PLANTILLA_ETQ;
 cargarAjustes();
 if(!O.fecha)O.fecha=hoyISO();
 aFormulario();
