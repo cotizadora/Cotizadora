@@ -14,3 +14,5 @@ export const SERVIDORES = prueba ? JSON.parse(prueba).servidores : [
 export const CARTERO = prueba ? JSON.parse(prueba).cartero : 'https://agendamientos-rosy.vercel.app/api/don-nano/avisos';
 export const MODELO_VOZ = 'https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-tts-int8-2026-03-06/resolve/main/';
 export const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
+// WhatsApp del puesto mientras no se cambie en "Datos del puesto".
+export const WHATSAPP = '+56983568435';

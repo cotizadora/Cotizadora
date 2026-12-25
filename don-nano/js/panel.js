@@ -1,5 +1,5 @@
 // Pantallas de la app del puesto. Solo funcionan con la clave del enlace privado.
-import { $, esc, plata, id, aviso, guion, fechaLarga, hoy, cuando, diaSemana } from './util.js';
+import { $, esc, plata, id, aviso, guion, fechaLarga, hoy, cuando, hace, diaSemana } from './util.js';
 import { hkdf, sha256 } from '../vendor/nostr.js';
 import { datos, guardarEstado, subirMedia, media } from './datos.js';
 import { avisarATodos, telefonos, mismaLlave } from './avisos.js';
@@ -8,8 +8,8 @@ import { achicarVideo, SEG_VIDEO } from './video.js';
 import { extras, todas, cuantos, nombreSeccion, limpiar, parecida, asegurar, juntar } from './secciones.js';
 import { audioPropio, audioProducto } from './audios.js';
 import { img, medio, cargarFotos, MARCA } from './piezas.js';
-import { semanas, proximaFeria, nombresDeFerias, DIAS, ORDEN } from './semana.js';
-import { URL_APP } from './config.js';
+import { semanas, proximaFeria, proximos, feriaPlaneada, falta, faltas, nombresDeFerias, DIAS, ORDEN } from './semana.js';
+import { URL_APP, WHATSAPP } from './config.js';
 import { I } from './iconos.js';
 
 const te = new TextEncoder(), der = (k, n) => hkdf(sha256, te.encode(k), te.encode('don-nano'), te.encode(n), 32);
@@ -54,9 +54,11 @@ const P = {
     return `<h1>Agregar un producto</h1>${tarjetaMedio()}
       <div class="opciones">
       ${op('calendario', 'calendario', 'Mi semana de ferias', f ? `${cuando(f.fecha).replace(/^./, c => c.toUpperCase())}: ${esc(f.feria)}` : 'Todavía no pones tus ferias')}
+      ${op('faltar', 'faltar', 'Avisar que no voy a la feria', faltas().length ? `Avisado: ${faltas().map(cuando).join(', ')}` : 'Con un texto o con tu voz')}
       ${op('productos', 'catalogo', 'Mis productos', `${datos.estado.productos.length} en el catálogo`)}
+      ${op('avisos', 'megafono', 'Mis avisos', 'Ver o quitar lo que ya publicaste')}
       ${op('cartel', 'qr', 'Cartel con código QR', 'Para imprimir y poner en el puesto')}
-      ${op('ajustes', 'ajustes', 'Datos del puesto', datos.estado.puesto.whatsapp ? 'Lugar y WhatsApp' : 'Falta poner tu WhatsApp')}</div>
+      ${op('ajustes', 'ajustes', 'Datos del puesto', 'Lugar y WhatsApp')}</div>
       <p class="nota" id="tel">${tel === null ? 'Contando celulares con avisos…' : textoTel()}</p>
       <a class="b hueco" href="${URL_APP}" target="_blank" rel="noopener">Ver la app como cliente</a>`;
   },
@@ -80,12 +82,12 @@ const P = {
     const mia = B.voz === 'mia', sin = B.voz === 'sin', p = datos.estado.productos.find(x => x.id === B.producto);
     const mensaje = `<label class="c"><span>${mia ? 'Texto para acompañar tu voz' : 'Escribe el mensaje'}</span><textarea id="texto" maxlength="600" placeholder="Ej: Llegó la polera de la calavera a $12.990. Hay pocas.">${esc(B.texto)}</textarea></label>
       <div class="fila">${puedeDictar ? `<button class="b chico hueco" data-dictar>${I.mic} Dictar</button>` : ''}${p ? '<button class="b chico hueco" data-sugerir>Escribir por mí</button>' : ''}</div>`;
-    const quien = mini(p);
+    const quien = B.falto ? `<h2>¿Qué días no vas?</h2><div class="dias-falta">${proximos(8).filter(feriaPlaneada).map(f => `<button data-falto="${f}" aria-pressed="${B.falto.includes(f)}"><b>${cuando(f) === fechaLarga(f) ? `${DIAS[diaSemana(f)]} ${+f.slice(8)}` : cuando(f).replace(/^./, c => c.toUpperCase())}</b><small>${esc(feriaPlaneada(f).feria)}</small></button>`).join('')}</div><h2>¿Cómo les avisas?</h2>` : mini(p);
     const oye = B.audio ? `<div class="oye"><b>Así se va a escuchar</b><audio controls id="previa"></audio>${mia ? '<button class="b hueco" data-grabar>Grabar de nuevo</button>' : ''}</div>` : '';
     const publica = `<button class="b rojo todo" data-publicar style="min-height:66px;font-size:20px">${I.megafono} Publicar y avisar</button>`;
     const modo = `<div class="seg" role="group" aria-label="Cómo avisar">${[['mia', 'Mi voz'], ['app', 'Voz de la app'], ['sin', 'Sin audio']].map(([k, t]) => `<button data-voz="${k}" aria-pressed="${B.voz === k}">${t}</button>`).join('')}</div>`;
-    const titulo = `<h1>Avisar una novedad</h1>${quien}${modo}`;
-    if (sin) return `${titulo}<h2>Mensaje (opcional)</h2>${mensaje}${publica}`;
+    const titulo = `<h1>${B.falto ? 'Avisar que no voy' : 'Avisar una novedad'}</h1>${quien}${modo}`;
+    if (sin) return `${titulo}${B.falto ? '' : '<h2>Mensaje (opcional)</h2>'}${mensaje}${publica}`;
     return mia ? `${titulo}${oye || `<button class="graba" data-grabar><span class="bola">${I.mic}</span><b>Toca y habla</b><small>Máximo ${MAX_SEG} segundos</small></button>`}
         <details class="mas" ${B.mas ? 'open' : ''}><summary>Agregar un texto</summary><div>${mensaje}</div></details>${publica}`
       : `${titulo}<h2>¿Qué quieres decir?</h2>${mensaje}
@@ -102,7 +104,8 @@ const P = {
     if (!B?.sem || B.i !== 0) B = { i: 0, sem: structuredClone(semanas()[0]) };
     const c = semanas().slice(1);
     return `<h1>Mi semana</h1><p>Se repite todas las semanas. Elige la feria de cada día.</p>${filasSemana()}<button class="b todo" data-guardar-sem>Guardar mi semana</button>
-      <section class="oye"><h2>Cambios por fecha</h2><p>Si vas a ir a otra feria o no vas a trabajar, ponlo aquí con su fecha.</p>
+      ${faltas().length ? `<section class="oye"><h2>Días que no voy</h2><ul class="lista">${faltas().map(f => `<li><b>${fechaLarga(f)}</b><button class="b chico hueco" data-si-voy="${f}">Sí voy</button></li>`).join('')}</ul></section>` : ''}
+      <section class="oye"><h2>Cambios por fecha</h2><p>Si vas a ir a otra feria, ponlo aquí con su fecha.</p>
       ${c.length ? `<ul class="lista">${c.map((x, i) => `<li><span class="crece"><b>${x.a === x.de ? 'Solo el' : 'Desde el'} ${fechaLarga(x.de)}</b>${x.a && x.a !== x.de ? `hasta el ${fechaLarga(x.a)}` : ''}</span><button class="b chico hueco" data-cambio="${i + 1}">Editar</button></li>`).join('')}</ul>` : ''}
       <button class="b hueco" data-cambio="">Agregar un cambio</button></section>`;
   },
@@ -113,7 +116,12 @@ const P = {
   },
   productos() {
     return `<h1>Mis productos</h1><button class="b" data-ir="paso1">Agregar producto</button>${extras().length ? '<button class="b hueco" data-ir="secciones">Ordenar las secciones</button>' : ''}${todas().filter(c => cuantos(c.id)).map(c => `<section><h2>${esc(c.nombre)}</h2><ul class="lista prods">${datos.estado.productos.filter(p => p.cat === c.id).map(p =>
-      `<li>${foto(p.foto).replace('<img', '<img class="mini"')}<span class="crece"><b>${esc(p.nombre)}</b>${plata(p.precio)}${p.agotado ? ', agotado' : ''}</span><span class="acc"><button class="b chico hueco" data-oir-prod="${esc(p.id)}" aria-pressed="false" aria-label="Escuchar el audio de ${esc(p.nombre)}">${I.parlante}</button><button class="b chico rojo" data-avisar="${esc(p.id)}">Avisar</button><button class="b chico hueco" data-editar="${esc(p.id)}">Editar</button></span></li>`).join('')}</ul></section>`).join('')}`;
+      `<li>${foto(p.foto).replace('<img', '<img class="mini"')}<span class="crece"><b>${esc(p.nombre)}</b>${plata(p.precio)}${p.agotado ? ', agotado' : ''}</span><span class="acc"><button class="b chico hueco" data-oir-prod="${esc(p.id)}" aria-pressed="false" aria-label="Escuchar el audio de ${esc(p.nombre)}">${I.parlante}</button><button class="b chico rojo" data-avisar="${esc(p.id)}">Avisar</button><button class="b chico hueco" data-editar="${esc(p.id)}">Editar</button></span>
+        <span class="acc"><select data-mover="${esc(p.id)}" aria-label="Sección de ${esc(p.nombre)}">${todas().map(x => `<option value="${esc(x.id)}" ${x.id === p.cat ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}<option value="+">Crear otra sección…</option></select><button class="b chico hueco" data-agotar="${esc(p.id)}">${p.agotado ? 'Ya hay' : 'Agotado'}</button></span></li>`).join('')}</ul></section>`).join('')}`;
+  },
+  avisos() {
+    return `<h1>Mis avisos</h1><p>Lo que ven tus clientes en Novedades, de lo más nuevo a lo más antiguo.</p><ul class="lista">${datos.estado.novedades.map(n =>
+      `<li><span class="crece"><b>${esc(n.titulo)}</b>${hace(n.ts)}${n.audio ? ', con audio' : ''}</span><button class="b chico hueco" data-quitar-nov="${esc(n.id)}">Quitar</button></li>`).join('') || '<li>No hay avisos publicados.</li>'}</ul>`;
   },
   secciones() {
     return `<h1>Mis secciones</h1><p>Poleras y Cocina van siempre primero. A las demás les puedes cambiar el nombre, o juntar dos en una.</p>
@@ -132,8 +140,8 @@ const P = {
   ajustes() {
     const p = datos.estado.puesto;
     return `<h1>Datos del puesto</h1><label class="c"><span>¿Cómo te encuentran en la feria? (opcional)</span><input id="lugar" maxlength="90" placeholder="Ej: al lado de las papas, toldo azul" value="${esc(p.lugar === 'Puesto de Don Nano, en la feria' ? '' : p.lugar)}"></label>
-      <label class="c"><span>WhatsApp para pedidos</span><input id="whatsapp" type="tel" inputmode="tel" placeholder="+56 9 1234 5678" value="${esc(p.whatsapp)}"></label>
-      <p class="nota">Con tu número aparece el botón “Pedir por WhatsApp” en cada producto. Lo puede ver cualquiera que abra la app.</p>
+      <label class="c"><span>WhatsApp para pedidos</span><input id="whatsapp" type="tel" inputmode="tel" placeholder="+56 9 1234 5678" value="${esc(p.whatsapp === '-' ? '' : p.whatsapp || WHATSAPP)}"></label>
+      <p class="nota">Es el número al que te escriben desde cada producto. Lo puede ver cualquiera que abra la app. Si lo borras, el botón desaparece.</p>
       <label class="c"><span>Mensaje bajo el calendario (opcional)</span><textarea id="nota" maxlength="200">${esc(p.nota)}</textarea></label>
       <button class="b todo" data-guardar-datos>Guardar</button><button class="b hueco" data-salir>Quitar mi puesto de este celular</button><p class="nota">¿Cambiaste de celular? Abre en el nuevo el mismo enlace privado.</p>`;
   },
@@ -180,10 +188,15 @@ const textoTel = () => tel === 0 ? 'Todavía no hay celulares con avisos activad
 
 /* ---------- lo que pasa después de pintar cada pantalla ---------- */
 const A = {
+  productos() { V.querySelectorAll('[data-mover]').forEach(m => { m.onchange = async () => {
+    const pid = m.dataset.mover, e = copia(), p = e.productos.find(x => x.id === pid);
+    if (m.value === '+') { B = { es: true, nuevo: { ...p, catNueva: '' } }; ir('editar'); return $('#catNueva').focus(); }
+    m.disabled = true; p.cat = m.value; try { await guardar(e); aviso(`Pasó a ${nombreSeccion(p.cat)}`); } catch (x) { aviso(x.message); } if (pag === 'productos') mismoLugar();
+  }; }); },
   secciones() { V.querySelectorAll('[data-juntar]').forEach(e => { e.onchange = () => { e.closest('section').lastElementChild.innerHTML = e.value ? `<button class="b rojo todo" data-confirma-juntar="${esc(e.dataset.juntar)}" data-con="${esc(e.value)}">Pasar todo a ${esc(nombreSeccion(e.value))}</button>` : ''; }; }); },
   paso1: enlazar, paso2: previaNueva, paso3: previaNueva, paso4: previaNueva,
   inicio() { B = null; enlazar(); telefonos(llaves().publicar).then(l => { tel = l.length; const e = $('#tel'); if (e) e.textContent = textoTel(); }).catch(() => {}); },
-  novedad() { const a = $('#previa'); if (a) a.src = URL.createObjectURL(B.audio); const m = $('details.mas'); if (m) m.ontoggle = () => { B.mas = m.open; }; $('#texto').oninput = e => { B.texto = e.target.value; if (B.voz !== 'app') B.otros.app = null; else if (B.audio) { B.audio = null; $('.oye')?.remove(); } }; const c = $('#cual'); if (c) c.onchange = () => { B.cual = +c.value; B.audio = null; pintar(); }; },
+  novedad() { const a = $('#previa'); if (a) a.src = URL.createObjectURL(B.audio); const m = $('details.mas'); if (m) m.ontoggle = () => { B.mas = m.open; }; $('#texto').oninput = e => { B.texto = e.target.value; B.tocado = true; if (B.voz !== 'app') B.otros.app = null; else if (B.audio) { B.audio = null; $('.oye')?.remove(); } }; const c = $('#cual'); if (c) c.onchange = () => { B.cual = +c.value; B.audio = null; pintar(); }; },
   editar() {
     enlazar(); const n = B.nuevo, a = $('#previa'), r = !n.voz && audioProducto(n);
     if (n.voz) a.src = URL.createObjectURL(n.voz); else if (a) media(r).then(u => { a.src = u; }).catch(() => aviso('No se pudo bajar el audio'));
@@ -250,7 +263,12 @@ async function terminarGrabacion() {
 }
 document.addEventListener('click', async ev => {
   let b = ev.target.closest('.panel button'); if (!b || !V?.contains(b)) return; const d = b.dataset;
+  if (d.ir === 'faltar') { B = nueva('sin'); B.falto = []; const h = proximos(8).find(f => feriaPlaneada(f) && !falta(f)); if (h) B.falto.push(h); B.texto = textoFalta(); return ir('novedad'); }
   if (d.ir) { if (rec) await terminarGrabacion(); return ir(d.ir); }
+  if (d.falto) { B.falto = B.falto.includes(d.falto) ? B.falto.filter(x => x !== d.falto) : [...B.falto, d.falto].sort(); if (!B.tocado) { B.texto = textoFalta(); if (B.voz === 'app') B.audio = null; } return mismoLugar(); }
+  if (d.siVoy) return ocupado(b, 'Guardando…', async () => { const e = copia(); e.faltas = (e.faltas || []).filter(x => x !== d.siVoy); await guardar(e); aviso('Listo, ese día sí vas'); mismoLugar(); });
+  if (d.quitarNov) { if (!d.seguro) { d.seguro = 1; b.textContent = 'Toca otra vez'; return; } return ocupado(b, 'Quitando…', async () => { const e = copia(), n = e.novedades.find(x => x.id === d.quitarNov); e.novedades = e.novedades.filter(x => x !== n); const p = e.productos.find(x => x.id === n?.producto); if (p && !e.novedades.some(x => x.producto === p.id)) delete p.nuevo; await guardar(e); aviso('Aviso quitado'); mismoLugar(); }); }
+  if (d.agotar) return ocupado(b, 'Guardando…', async () => { const e = copia(), p = e.productos.find(x => x.id === d.agotar); if (p.agotado) delete p.agotado; else p.agotado = true; await guardar(e); aviso(p.agotado ? 'Quedó como agotado' : 'Quedó disponible'); mismoLugar(); });
   if (d.avisar) { B = nueva('mia'); B.producto = d.avisar; return ir('novedad'); }
   if ('catLista' in d) { delete B.nuevo.catNueva; return mismoLugar(); }
   if (d.renombrar || d.confirmaJuntar) return ocupado(b, 'Guardando…', async () => {
@@ -276,7 +294,7 @@ document.addEventListener('click', async ev => {
   if ('dictar' in d) {
     if (dejarDictar) return dejarDictar();
     const antes = B.texto ? B.texto.trim() + ' ' : ''; b.innerHTML = I.parar + ' Te escucho…';
-    dejarDictar = dictar(t => { B.texto = antes + t; const x = $('#texto'); if (x) x.value = B.texto; }, err => { dejarDictar = null; if (err && err !== 'no-speech' && err !== 'aborted') aviso(err === 'not-allowed' ? 'Falta permiso para usar el micrófono' : 'No se pudo dictar. Escríbelo.'); if (pag === 'novedad') { if (B.voz === 'app') B.audio = null; pintar(); } }); return;
+    dejarDictar = dictar(t => { B.texto = antes + t; B.tocado = true; const x = $('#texto'); if (x) x.value = B.texto; }, err => { dejarDictar = null; if (err && err !== 'no-speech' && err !== 'aborted') aviso(err === 'not-allowed' ? 'Falta permiso para usar el micrófono' : 'No se pudo dictar. Escríbelo.'); if (pag === 'novedad') { if (B.voz === 'app') B.audio = null; pintar(); } }); return;
   }
   if (d.voz) { if (rec) await terminarGrabacion(); if (B.voz !== d.voz) { B.otros[B.voz] = B.audio; B.voz = d.voz; B.audio = B.otros[d.voz] || null; } pintar(); return scrollTo(0, 0); }
   if ('grabar' in d) {
@@ -318,7 +336,7 @@ document.addEventListener('click', async ev => {
   if ('borrar' in d) { if (!d.seguro) { d.seguro = 1; b.textContent = 'Toca otra vez para quitarlo'; return; } return ocupado(b, 'Quitando…', async () => { const e = copia(); e.productos = e.productos.filter(x => x.id !== B.nuevo.id); e.novedades = e.novedades.filter(x => x.producto !== B.nuevo.id); await guardar(e); aviso('Quitado del catálogo'); ir('productos'); }); }
   if ('guardarDatos' in d) return ocupado(b, 'Guardando…', async () => {
     const w = $('#whatsapp').value.trim(), n = w.replace(/\D/g, ''); if (w && n.length < 8) throw new Error('Revisa el número de WhatsApp');
-    const e = copia(); e.puesto = { lugar: $('#lugar').value.trim(), whatsapp: !n ? '' : '+' + (n.length === 9 ? '56' + n : n.length === 8 ? '569' + n : n), nota: $('#nota').value.trim() }; await guardar(e); aviso('Datos guardados'); ir('inicio');
+    const e = copia(); e.puesto = { lugar: $('#lugar').value.trim(), whatsapp: !n ? '-' : '+' + (n.length === 9 ? '56' + n : n.length === 8 ? '569' + n : n), nota: $('#nota').value.trim() }; await guardar(e); aviso('Datos guardados'); ir('inicio');
   });
   if ('bajar' in d) { const a = document.createElement('a'); a.href = $('#cartel').toDataURL('image/png'); a.download = 'cartel-don-nano.png'; a.click(); return; }
   if ('salir' in d) { if (!d.seguro) { d.seguro = 1; b.textContent = 'Toca otra vez. Para volver necesitas el enlace privado'; return; } localStorage.removeItem('dn-clave'); location.reload(); }
@@ -333,20 +351,29 @@ async function crearVoz() {
   const b = B; b.audio = await decir(b.texto, b.cual);
   if (pag === 'novedad' && B === b) pintar();
 }
+const lista = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ', ni el ' + l.at(-1);
+const tituloFalta = () => `No voy el ${lista(B.falto.map(f => `${DIAS[diaSemana(f)].toLowerCase()} ${+f.slice(8)}`))}`;
+function textoFalta() {
+  if (!B.falto.length) return '';
+  const v = Array.from(proximos(30)).find(f => f > B.falto.at(-1) && !falta(f) && feriaPlaneada(f)), x = v && feriaPlaneada(v);
+  return `Hola, soy Don Nano. No voy a ir a la feria el ${lista(B.falto.map(f => `${fechaLarga(f)}, en ${feriaPlaneada(f).feria}`))}.${x ? ` Nos vemos el ${fechaLarga(v)} en ${x.feria}.` : ''}`;
+}
 async function publicar(b) {
+  if (B.falto && !B.falto.length) throw new Error('Marca qué días no vas');
   if (B.voz === 'app' && !B.texto.trim()) throw new Error('Escribe o dicta el mensaje');
   if (rec) await terminarGrabacion();
   if (!B.audio && B.voz !== 'sin') { if (B.voz === 'mia') throw new Error('Falta grabar tu voz. Si no quieres audio, toca “Sin audio”'); await crearVoz(); b = $('[data-publicar]'); if (b) { b.disabled = true; b.textContent = 'Publicando…'; } }
   const e = copia(), p = e.productos.find(x => x.id === B.producto);
-  await lanzar(e, p, B.texto.trim(), B.voz === 'sin' ? null : B.audio);
+  if (B.falto) e.faltas = [...new Set([...(e.faltas || []), ...B.falto])];
+  await lanzar(e, p, B.texto.trim(), B.voz === 'sin' ? null : B.audio, B.falto && tituloFalta());
 }
 // Publica la novedad (con o sin audio) y manda el aviso a los celulares.
-async function lanzar(e, p, texto, audio) {
+async function lanzar(e, p, texto, audio, titulo = '') {
   const L = llaves();
   if (p) { p.nuevo = true; delete p.agotado; }
   const ref = !audio ? '' : typeof audio === 'string' ? audio : await subirMedia(L.publicar, audio);
   if (p && ref) p.audio = ref; // queda también en el parlante del catálogo
-  const n = { id: id(), producto: p?.id || '', titulo: p?.nombre || 'Mensaje de Don Nano', texto, audio: ref, ts: Date.now() };
+  const n = { id: id(), producto: p?.id || '', titulo: titulo || p?.nombre || 'Mensaje de Don Nano', texto, audio: ref, ts: Date.now() };
   e.novedades.unshift(n); await guardar(e);
   const res = await avisarATodos(L, { id: n.id, titulo: p ? `${p.nombre}, ${plata(p.precio)}` : n.titulo, texto: n.texto.slice(0, 220) || (audio ? 'Toca para escuchar a Don Nano.' : 'Toca para verlo.'), audio: !!audio, foto: !p || p.foto?.startsWith('m:') ? '' : p.foto }).catch(x => ({ error: x.message }));
   B = { res }; ir('enviado');

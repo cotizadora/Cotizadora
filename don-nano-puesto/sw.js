@@ -1,5 +1,5 @@
 // App del puesto. Sus archivos y los que comparte con ../don-nano quedan guardados para abrir sin señal.
-const V = 'dn-puesto-5', C = '../don-nano/';
+const V = 'dn-puesto-6', C = '../don-nano/';
 const APP = ['./', 'puesto.css', 'manifest.webmanifest', 'icons/icon-192.png',
   ...['app.css', 'semilla.json', 'img/marca.webp', 'fonts/bowlby.woff2', 'fonts/hanken.woff2', 'vendor/nostr.js', 'vendor/lame.js', 'vendor/qr.js',
     ...['puesto', 'panel', 'piezas', 'instalar', 'config', 'iconos', 'util', 'datos', 'semana', 'audios', 'secciones', 'voces-ejemplo', 'avisos', 'voz', 'video', 'voz-trabajador'].map(f => `js/${f}.js`)].map(f => C + f)];
