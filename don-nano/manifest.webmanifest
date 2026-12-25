@@ -1,0 +1,27 @@
+{
+  "id": "./",
+  "name": "Don Nano",
+  "short_name": "Don Nano",
+  "description": "Poleras de rock y accesorios de cocina. Escucha las novedades antes de ir a la feria.",
+  "lang": "es-CL",
+  "start_url": "./?app=1",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#141211",
+  "theme_color": "#141211",
+  "categories": ["shopping"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Catálogo", "url": "./#/catalogo" },
+    { "name": "Calendario de feria", "url": "./#/calendario" }
+  ],
+  "screenshots": [
+    { "src": "img/pantalla-1.webp", "sizes": "780x1688", "type": "image/webp", "form_factor": "narrow", "label": "Novedades con audio" },
+    { "src": "img/pantalla-2.webp", "sizes": "780x1688", "type": "image/webp", "form_factor": "narrow", "label": "Catálogo de poleras" }
+  ]
+}
