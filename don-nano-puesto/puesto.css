@@ -35,3 +35,8 @@ details.mas>div{display:grid;gap:14px;padding-bottom:16px}
 .puesto input.precio-g{font:400 28px/1 var(--titulo);min-height:64px}
 .acc select{flex:2;min-height:46px;padding:8px 10px;font-size:15px;font-weight:650}
 .dias-falta{display:grid;grid-template-columns:1fr 1fr;gap:9px}.dias-falta button{background:#fff;border-radius:14px;padding:13px;min-height:68px;text-align:left;line-height:1.25}.dias-falta b{display:block;font-size:18px}.dias-falta [aria-pressed=true]{background:var(--rojo);color:#fff}
+.barra-guardar{position:sticky;bottom:0;z-index:4;margin:6px -18px 0;padding:12px 18px calc(12px + env(safe-area-inset-bottom));background:#fff;border-top:2px solid var(--linea);display:grid;gap:9px}.barra-guardar>b{display:flex;gap:8px;align-items:center;font-size:17px}.barra-guardar svg{width:26px;height:26px;flex:none}
+.barra-guardar>div{display:flex;gap:9px}.barra-guardar .b{flex:1}.barra-guardar .b.grande{flex:2}.barra-guardar .b:disabled{opacity:.45}
+.barra-guardar.falta{background:#fff1c9;border-color:#d99a1c}.barra-guardar.listo{background:#d5f2e3;border-color:#0b6b52;color:#084c3a}
+.puesto:has(.barra-guardar) #aviso{bottom:calc(140px + env(safe-area-inset-bottom))}
+.prods .cambio{background:#fff1c9;box-shadow:0 0 0 8px #fff1c9;border-radius:4px}.prods .cambio small{display:block;font-weight:700;font-size:15px}.rojo-t{color:#a32c1f}

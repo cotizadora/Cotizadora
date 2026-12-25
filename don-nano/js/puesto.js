@@ -1,7 +1,8 @@
 // App del puesto (administrador). Se abre con el enlace privado #clave=... y queda guardada en ese teléfono.
 import { $, aviso } from './util.js';
 import { datos, iniciar, alCambiar } from './datos.js';
-import { claveValida, entrar, refrescar } from './panel.js';
+import { claveValida, entrar, refrescar, sePuedeInterrumpir, porGuardar } from './panel.js';
+import { prepararVersion } from './version.js';
 import { prepararInstalar, esIOS } from './instalar.js';
 
 const vista = $('#vista');
@@ -32,4 +33,9 @@ async function arrancar() {
 tomarClave(); arrancar();
 addEventListener('hashchange', () => { tomarClave(); arrancar(); });
 prepararInstalar({ id: 'puesto', nombre: 'Mi puesto' });
+let insiste = 0;
+prepararVersion({ libre: sePuedeInterrumpir, alPedir: () => {
+  if (!porGuardar() || Date.now() - insiste < 6000) return true;
+  insiste = Date.now(); aviso('Tienes algo sin guardar. Guárdalo primero, o toca Actualizar otra vez para perderlo.', 6000); return false;
+} });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.warn);

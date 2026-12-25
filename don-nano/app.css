@@ -142,3 +142,6 @@ audio{width:100%}
 #aviso.ver{opacity:1;transform:translate(-50%,0)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(min-width:560px){.rejilla{grid-template-columns:repeat(3,1fr)}}
+#refrescar{margin-left:auto;display:grid;justify-items:center;gap:2px;min-width:64px;min-height:48px;align-content:center;color:inherit;font:650 13px/1 var(--texto)}#refrescar svg{width:23px;height:23px}#refrescar.gira svg{animation:gira 1s linear infinite}@keyframes gira{to{transform:rotate(1turn)}}
+#nueva{margin:auto;border-radius:22px;width:calc(100% - 36px);max-width:440px}#nueva .hoja{padding:26px 22px}#nueva [role=alert]:empty{display:none}
+@media(max-width:380px){.marca small{display:none!important}#cabeza{gap:8px}#instalar{padding-inline:11px;font-size:14px}.marca{font-size:18px}}

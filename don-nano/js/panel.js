@@ -7,7 +7,7 @@ import { VOCES, MAX_SEG, sintetizar, grabar, dictar, puedeDictar, achicarFoto, d
 import { achicarVideo, SEG_VIDEO } from './video.js';
 import { extras, todas, cuantos, nombreSeccion, limpiar, parecida, asegurar, juntar } from './secciones.js';
 import { audioPropio, audioProducto } from './audios.js';
-import { img, medio, cargarFotos, MARCA } from './piezas.js';
+import { img, medio, cargarFotos, abrirHoja, MARCA } from './piezas.js';
 import { semanas, proximaFeria, proximos, feriaPlaneada, falta, faltas, nombresDeFerias, DIAS, ORDEN } from './semana.js';
 import { URL_APP, WHATSAPP } from './config.js';
 import { I } from './iconos.js';
@@ -19,6 +19,25 @@ const copia = () => structuredClone(datos.estado);
 const guardar = e => guardarEstado(llaves().publicar, e);
 
 let V, pag = 'inicio', B = null, tel = null;
+let cambios = {}, hecho = '', trabajando = 0; // cambios de "Mis productos" que todavía no se guardan
+export const porGuardar = () => !!(rec || trabajando || Object.keys(cambios).length || (pag === 'editar' ? cambiado() : /^paso|^novedad|^cambio/.test(pag) && B));
+export const sePuedeInterrumpir = () => !porGuardar() && !document.querySelector('dialog[open]') && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
+const subido = () => `Guardado y subido a las ${new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false })}`;
+// Barra fija abajo, con el botón Guardar siempre a la vista.
+const barraGuardar = (falta, texto, boton, extra = '') => `<div class="barra-guardar ${falta ? 'falta' : hecho ? 'listo' : ''}" role="status"><b>${falta || !hecho ? '' : I.ok}${texto}</b><div>${extra}<button class="b grande" ${boton}>Guardar cambios</button></div></div>`;
+function anotarCambio(pid, que) {
+  const p = datos.estado.productos.find(x => x.id === pid), c = { ...cambios[pid], ...que };
+  if (c.cat === p.cat) delete c.cat;
+  if ('agotado' in c && !!c.agotado === !!p.agotado) delete c.agotado;
+  if (Object.keys(c).length) cambios[pid] = c; else delete cambios[pid];
+  hecho = ''; mismoLugar();
+}
+// ¿Lo que se ve en "Editar producto" es distinto de lo publicado?
+function cambiado() {
+  const n = B?.nuevo, p = n && datos.estado.productos.find(x => x.id === n.id); if (!p) return !!n;
+  return !!(n.blob || n.clip || n.voz || n.catNueva) || ['nombre', 'precio', 'desc', 'cat', 'audio', 'agotado', 'video'].some(k => (n[k] || '') !== (p[k] || ''));
+}
+const textoEditar = () => cambiado() ? 'Hay cambios sin guardar' : 'Sin cambios por guardar';
 export function entrar(v) { V = v; history.replaceState({ pag: 'inicio', n: 0 }, ''); pag = 'inicio'; B = null; pintar(); }
 // Llegaron datos nuevos: se repinta solo si no está escribiendo, grabando ni preparando algo.
 export function refrescar() { if (V && !rec && !B && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) pintar(); }
@@ -29,11 +48,18 @@ function ir(p) {
   else history.pushState({ pag: p, n: n + 1 }, '');
   mostrar(p);
 }
-function mostrar(p) { parlante.pause(); pag = p; pintar(); scrollTo(0, 0); }
+function mostrar(p) { parlante.pause(); if (p !== 'productos') hecho = ''; pag = p; pintar(); scrollTo(0, 0); }
 addEventListener('popstate', e => {
   if (!V || !e.state) return;
   if (rec) { const r = rec; rec = null; clearInterval(r.t); r.g.parar().catch(() => {}); }
   const p = e.state.pag;
+  if (pag === 'editar' && p !== 'editar' && !trabajando && cambiado()) { // no se pierde nada por apretar Atrás
+    history.pushState({ pag: 'editar', n: (e.state.n || 0) + 1 }, '');
+    abrirHoja('<h2>Tienes cambios sin guardar</h2><button class="b todo grande" id="si-guardar">Guardar cambios</button><button class="b hueco" id="no-guardar">Salir sin guardar</button>');
+    $('#si-guardar').onclick = () => { $('#hoja').close(); $('[data-guardar-prod=""]').click(); };
+    $('#no-guardar').onclick = () => { $('#hoja').close(); B = null; ir('productos'); };
+    return;
+  }
   mostrar({ novedad: B?.voz, editar: B?.es, paso2: B?.alta, paso3: B?.alta, paso4: B?.alta, cambio: B?.sem, enviado: B?.res }[p] == null && ['novedad', 'editar', 'enviado', 'cambio', 'paso2', 'paso3', 'paso4'].includes(p) ? 'inicio' : p);
 });
 function pintar() {
@@ -41,8 +67,8 @@ function pintar() {
   cargarFotos(V); A[pag]?.();
 }
 async function ocupado(b, txt, f) {
-  const h = b.innerHTML; b.disabled = true; b.textContent = txt;
-  try { return await f(); } catch (e) { console.warn(e); aviso(e.message || 'Algo falló. Intenta de nuevo.', 5000); } finally { if (b.isConnected) { b.disabled = false; b.innerHTML = h; } }
+  const h = b.innerHTML; b.disabled = true; b.textContent = txt; trabajando++;
+  try { return await f(); } catch (e) { console.warn(e); aviso(e.message || 'Algo falló. Intenta de nuevo.', 5000); } finally { trabajando--; if (b.isConnected) { b.disabled = false; b.innerHTML = h; } }
 }
 const foto = r => img(r);
 const nueva = voz => ({ producto: null, texto: '', voz, cual: VOCES[0][0], audio: null, otros: {} });
@@ -55,7 +81,7 @@ const P = {
       <div class="opciones">
       ${op('calendario', 'calendario', 'Mi semana de ferias', f ? `${cuando(f.fecha).replace(/^./, c => c.toUpperCase())}: ${esc(f.feria)}` : 'Todavía no pones tus ferias')}
       ${op('faltar', 'faltar', 'Avisar que no voy a la feria', faltas().length ? `Avisado: ${faltas().map(cuando).join(', ')}` : 'Con un texto o con tu voz')}
-      ${op('productos', 'catalogo', 'Mis productos', `${datos.estado.productos.length} en el catálogo`)}
+      ${op('productos', 'catalogo', 'Mis productos', Object.keys(cambios).length ? '<b class="rojo-t">Tienes cambios sin guardar</b>' : `${datos.estado.productos.length} en el catálogo`)}
       ${op('avisos', 'megafono', 'Mis avisos', 'Ver o quitar lo que ya publicaste')}
       ${op('cartel', 'qr', 'Cartel con código QR', 'Para imprimir y poner en el puesto')}
       ${op('ajustes', 'ajustes', 'Datos del puesto', 'Lugar y WhatsApp')}</div>
@@ -115,9 +141,11 @@ const P = {
       <button class="b todo" data-guardar-sem>Guardar cambio</button>${B.i ? '<button class="b hueco" data-quitar-sem>Quitar este cambio</button>' : ''}`;
   },
   productos() {
-    return `<h1>Mis productos</h1><button class="b" data-ir="paso1">Agregar producto</button>${extras().length ? '<button class="b hueco" data-ir="secciones">Ordenar las secciones</button>' : ''}${todas().filter(c => cuantos(c.id)).map(c => `<section><h2>${esc(c.nombre)}</h2><ul class="lista prods">${datos.estado.productos.filter(p => p.cat === c.id).map(p =>
-      `<li>${foto(p.foto).replace('<img', '<img class="mini"')}<span class="crece"><b>${esc(p.nombre)}</b>${plata(p.precio)}${p.agotado ? ', agotado' : ''}</span><span class="acc"><button class="b chico hueco" data-oir-prod="${esc(p.id)}" aria-pressed="false" aria-label="Escuchar el audio de ${esc(p.nombre)}">${I.parlante}</button><button class="b chico rojo" data-avisar="${esc(p.id)}">Avisar</button><button class="b chico hueco" data-editar="${esc(p.id)}">Editar</button></span>
-        <span class="acc"><select data-mover="${esc(p.id)}" aria-label="Sección de ${esc(p.nombre)}">${todas().map(x => `<option value="${esc(x.id)}" ${x.id === p.cat ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}<option value="+">Crear otra sección…</option></select><button class="b chico hueco" data-agotar="${esc(p.id)}">${p.agotado ? 'Ya hay' : 'Agotado'}</button></span></li>`).join('')}</ul></section>`).join('')}`;
+    const nc = Object.keys(cambios).length;
+    return `<h1>Mis productos</h1><button class="b" data-ir="paso1">Agregar producto</button>${extras().length ? '<button class="b hueco" data-ir="secciones">Ordenar las secciones</button>' : ''}${todas().filter(c => cuantos(c.id)).map(c => `<section><h2>${esc(c.nombre)}</h2><ul class="lista prods">${datos.estado.productos.filter(p => p.cat === c.id).map(p => ({ p, q: { ...p, ...cambios[p.id] } })).map(({ p, q }) =>
+      `<li class="${cambios[p.id] ? 'cambio' : ''}">${foto(p.foto).replace('<img', '<img class="mini"')}<span class="crece"><b>${esc(p.nombre)}</b>${plata(p.precio)}${q.agotado ? ', agotado' : ''}${cambios[p.id] ? '<small>Falta guardar</small>' : ''}</span><span class="acc"><button class="b chico hueco" data-oir-prod="${esc(p.id)}" aria-pressed="false" aria-label="Escuchar el audio de ${esc(p.nombre)}">${I.parlante}</button><button class="b chico rojo" data-avisar="${esc(p.id)}">Avisar</button><button class="b chico hueco" data-editar="${esc(p.id)}">Editar</button></span>
+        <span class="acc"><select data-mover="${esc(p.id)}" aria-label="Sección de ${esc(p.nombre)}">${todas().map(x => `<option value="${esc(x.id)}" ${x.id === q.cat ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}<option value="+">Crear otra sección…</option></select><button class="b chico hueco" data-agotar="${esc(p.id)}">${q.agotado ? 'Ya hay' : 'Agotado'}</button></span></li>`).join('')}</ul></section>`).join('')}
+      ${barraGuardar(nc, nc ? `${nc} ${nc === 1 ? 'producto' : 'productos'} sin guardar` : hecho || 'Todo está guardado', `data-guardar-lista ${nc ? '' : 'disabled'}`, nc ? '<button class="b hueco" data-deshacer>Deshacer</button>' : '')}`;
   },
   avisos() {
     return `<h1>Mis avisos</h1><p>Lo que ven tus clientes en Novedades, de lo más nuevo a lo más antiguo.</p><ul class="lista">${datos.estado.novedades.map(n =>
@@ -134,7 +162,7 @@ const P = {
       ${B.es ? `<label style="display:flex;gap:12px;align-items:center;font-weight:700;min-height:48px"><input type="checkbox" id="agotado" style="width:26px;height:26px" ${B.nuevo.agotado ? 'checked' : ''}>Agotado</label>` : ''}
       <section class="oye"><h2>¿Lo lanzas como novedad?</h2><p>Se guarda y les llega el aviso a tus clientes.</p>
         <button class="b rojo todo" data-guardar-prod="audio">${I.mic} Avisar con audio</button><button class="b rojo todo" data-guardar-prod="sin">${I.megafono} Avisar sin audio</button></section>
-      <button class="b todo" data-guardar-prod="">Solo guardar, sin avisar</button>${B.es ? '<button class="b hueco" data-borrar>Quitar del catálogo</button>' : ''}`;
+      ${B.es ? '<button class="b hueco" data-borrar>Quitar del catálogo</button>' : ''}${barraGuardar(cambiado(), textoEditar(), 'data-guardar-prod=""')}`;
   },
   cartel: () => `<h1>Cartel con código QR</h1><p>Imprímelo y ponlo en el puesto. Al escanearlo se abre la app.</p><canvas id="cartel" width="1240" height="1754" role="img" aria-label="Cartel con código QR de Don Nano"></canvas><button class="b todo" data-bajar>Guardar imagen</button>`,
   ajustes() {
@@ -183,21 +211,26 @@ function cajaAudio(n) {
       <button class="b" data-decir>Crear este audio</button><div id="prog"></div><p class="nota">La primera vez baja la voz a este celular (97 MB). Hazlo con wifi.</p></div></details>
     ${propio ? '<button class="texto" data-quitar-audio>Quitar este audio</button>' : ''}</section>`;
 }
+function editarProducto(pid) {
+  const p = datos.estado.productos.find(x => x.id === pid); if (!p) return;
+  B = { es: true, nuevo: { ...p, ...cambios[pid] } }; ir('editar');
+}
 const vacio = () => ({ id: id(), cat: 'poleras', nombre: '', precio: 0, foto: '', desc: '', nuevo: true });
 const textoTel = () => tel === 0 ? 'Todavía no hay celulares con avisos activados. Se activan en la app de clientes.' : tel === 1 ? '1 celular recibe tus avisos.' : tel > 1 ? `${tel} celulares reciben tus avisos.` : '';
 
 /* ---------- lo que pasa después de pintar cada pantalla ---------- */
 const A = {
-  productos() { V.querySelectorAll('[data-mover]').forEach(m => { m.onchange = async () => {
-    const pid = m.dataset.mover, e = copia(), p = e.productos.find(x => x.id === pid);
-    if (m.value === '+') { B = { es: true, nuevo: { ...p, catNueva: '' } }; ir('editar'); return $('#catNueva').focus(); }
-    m.disabled = true; p.cat = m.value; try { await guardar(e); aviso(`Pasó a ${nombreSeccion(p.cat)}`); } catch (x) { aviso(x.message); } if (pag === 'productos') mismoLugar();
+  productos() { V.querySelectorAll('[data-mover]').forEach(m => { m.onchange = () => {
+    if (m.value !== '+') return anotarCambio(m.dataset.mover, { cat: m.value });
+    editarProducto(m.dataset.mover); B.nuevo.catNueva = ''; mismoLugar(); $('#catNueva').focus();
   }; }); },
   secciones() { V.querySelectorAll('[data-juntar]').forEach(e => { e.onchange = () => { e.closest('section').lastElementChild.innerHTML = e.value ? `<button class="b rojo todo" data-confirma-juntar="${esc(e.dataset.juntar)}" data-con="${esc(e.value)}">Pasar todo a ${esc(nombreSeccion(e.value))}</button>` : ''; }; }); },
   paso1: enlazar, paso2: previaNueva, paso3: previaNueva, paso4: previaNueva,
   inicio() { B = null; enlazar(); telefonos(llaves().publicar).then(l => { tel = l.length; const e = $('#tel'); if (e) e.textContent = textoTel(); }).catch(() => {}); },
   novedad() { const a = $('#previa'); if (a) a.src = URL.createObjectURL(B.audio); const m = $('details.mas'); if (m) m.ontoggle = () => { B.mas = m.open; }; $('#texto').oninput = e => { B.texto = e.target.value; B.tocado = true; if (B.voz !== 'app') B.otros.app = null; else if (B.audio) { B.audio = null; $('.oye')?.remove(); } }; const c = $('#cual'); if (c) c.onchange = () => { B.cual = +c.value; B.audio = null; pintar(); }; },
   editar() {
+    const barra = () => { const e = $('.barra-guardar', V); if (!e || pag !== 'editar') return; e.classList.toggle('falta', cambiado()); $('b', e).textContent = textoEditar(); };
+    V.firstElementChild.addEventListener('input', () => setTimeout(barra)); if ($('#agotado')) $('#agotado').onchange = e => { B.nuevo.agotado = e.target.checked || undefined; barra(); };
     enlazar(); const n = B.nuevo, a = $('#previa'), r = !n.voz && audioProducto(n);
     if (n.voz) a.src = URL.createObjectURL(n.voz); else if (a) media(r).then(u => { a.src = u; }).catch(() => aviso('No se pudo bajar el audio'));
     $('.escribe').ontoggle = e => { B.escribe = e.target.open; }; $('#dice').oninput = e => { n.dice = e.target.value; }; $('#cual').onchange = e => { B.cual = +e.target.value; };
@@ -267,8 +300,14 @@ document.addEventListener('click', async ev => {
   if (d.ir) { if (rec) await terminarGrabacion(); return ir(d.ir); }
   if (d.falto) { B.falto = B.falto.includes(d.falto) ? B.falto.filter(x => x !== d.falto) : [...B.falto, d.falto].sort(); if (!B.tocado) { B.texto = textoFalta(); if (B.voz === 'app') B.audio = null; } return mismoLugar(); }
   if (d.siVoy) return ocupado(b, 'Guardando…', async () => { const e = copia(); e.faltas = (e.faltas || []).filter(x => x !== d.siVoy); await guardar(e); aviso('Listo, ese día sí vas'); mismoLugar(); });
-  if (d.quitarNov) { if (!d.seguro) { d.seguro = 1; b.textContent = 'Toca otra vez'; return; } return ocupado(b, 'Quitando…', async () => { const e = copia(), n = e.novedades.find(x => x.id === d.quitarNov); e.novedades = e.novedades.filter(x => x !== n); const p = e.productos.find(x => x.id === n?.producto); if (p && !e.novedades.some(x => x.producto === p.id)) delete p.nuevo; await guardar(e); aviso('Aviso quitado'); mismoLugar(); }); }
-  if (d.agotar) return ocupado(b, 'Guardando…', async () => { const e = copia(), p = e.productos.find(x => x.id === d.agotar); if (p.agotado) delete p.agotado; else p.agotado = true; await guardar(e); aviso(p.agotado ? 'Quedó como agotado' : 'Quedó disponible'); mismoLugar(); });
+  if (d.quitarNov) { if (!d.seguro) { d.seguro = 1; b.textContent = 'Toca otra vez'; return; } return ocupado(b, 'Quitando…', async () => { const e = copia(), n = e.novedades.find(x => x.id === d.quitarNov); e.novedades = e.novedades.filter(x => x !== n); const p = e.productos.find(x => x.id === n?.producto); if (p && !e.novedades.some(x => x.producto === p.id)) delete p.nuevo; await guardar(e); aviso('Aviso quitado y guardado'); mismoLugar(); }); }
+  if (d.agotar) return anotarCambio(d.agotar, { agotado: !({ ...datos.estado.productos.find(x => x.id === d.agotar), ...cambios[d.agotar] }).agotado });
+  if ('deshacer' in d) { cambios = {}; mismoLugar(); return aviso('Quedó como estaba'); }
+  if ('guardarLista' in d) return ocupado(b, 'Guardando…', async () => {
+    const van = cambios, e = copia();
+    for (const p of e.productos) { Object.assign(p, van[p.id]); if (!p.agotado) delete p.agotado; }
+    await guardar(e); cambios = {}; hecho = subido(); mismoLugar();
+  });
   if (d.avisar) { B = nueva('mia'); B.producto = d.avisar; return ir('novedad'); }
   if ('catLista' in d) { delete B.nuevo.catNueva; return mismoLugar(); }
   if (d.renombrar || d.confirmaJuntar) return ocupado(b, 'Guardando…', async () => {
@@ -277,7 +316,7 @@ document.addEventListener('click', async ev => {
       const n = limpiar($('#s-' + de).value); if (!n) throw new Error('Ponle un nombre a la sección');
       const igual = parecida(n, e, de); if (igual) con = igual.id; else e.secciones.find(x => x.id === de).nombre = n;
     }
-    const nom = con && nombreSeccion(con); if (con) juntar(de, con, e); await guardar(e); aviso(con ? `Quedó todo junto en ${nom}` : 'Nombre guardado'); pintar();
+    const nom = con && nombreSeccion(con); if (con) juntar(de, con, e); await guardar(e); aviso(con ? `Quedó todo junto en ${nom}` : 'Nombre guardado y subido'); pintar();
   });
   if ('atras' in d) return history.back();
   if ('a4' in d) { try { revisar(B.nuevo); } catch (e) { return aviso(e.message); } return ir('paso4'); }
@@ -319,24 +358,25 @@ document.addEventListener('click', async ev => {
     const e = copia(); if (cambio) { if (B.i) e.semanas[B.i] = x; else e.semanas.push(x); } else e.semanas[0] = x;
     // Los cambios cortos mandan sobre los que quedan para siempre.
     e.semanas = [e.semanas[0], ...e.semanas.slice(1).sort((p, q) => !!p.a - !!q.a || p.de.localeCompare(q.de))];
-    await guardar(e); B = null; aviso(cambio ? 'Cambio guardado' : 'Semana guardada'); ir('inicio');
+    await guardar(e); B = null; aviso(cambio ? 'Cambio guardado y subido' : 'Semana guardada y subida'); ir('inicio');
   });
   if ('quitarSem' in d) return ocupado(b, 'Quitando…', async () => { const e = copia(); e.semanas.splice(B.i, 1); await guardar(e); B = null; aviso('Cambio quitado'); ir('inicio'); });
-  if (d.editar !== undefined) { const p = datos.estado.productos.find(x => x.id === d.editar); if (!p) return; B = { es: true, nuevo: { ...p } }; return ir('editar'); }
+  if (d.editar !== undefined) return editarProducto(d.editar);
   if ('guardarProd' in d) return ocupado(b, 'Guardando…', async () => {
     if (rec) await terminarGrabacion();
-    revisar(B.nuevo); const voz = B.nuevo.voz; if (B.es) B.nuevo.agotado = $('#agotado').checked || undefined; const p = await listoProducto(B.nuevo, t => { if (b.isConnected) b.textContent = t; }), e = copia(), i = e.productos.findIndex(x => x.id === p.id); if (B.nuevo.catNueva) p.cat = asegurar(B.nuevo.catNueva, e);
-    if (i < 0) e.productos.unshift(p); else e.productos[i] = p; 
+    revisar(B.nuevo); const voz = B.nuevo.voz; const p = await listoProducto(B.nuevo, t => { if (b.isConnected) b.textContent = t; }), e = copia(), i = e.productos.findIndex(x => x.id === p.id); if (B.nuevo.catNueva) p.cat = asegurar(B.nuevo.catNueva, e);
+    if (i < 0) e.productos.unshift(p); else e.productos[i] = p;
+    delete cambios[p.id];
     if (d.guardarProd === 'audio' && voz) { b.textContent = 'Avisando…'; return lanzar(e, e.productos.find(x => x.id === p.id), '', p.audio); }
     if (d.guardarProd === 'sin') { b.textContent = 'Avisando…'; return lanzar(e, e.productos.find(x => x.id === p.id), `Llegó a mi puesto: ${p.nombre}, a ${plata(p.precio)}.${p.desc ? ' ' + p.desc : ''}`, null); }
-    await guardar(e); aviso('Producto guardado');
+    await guardar(e);
     if (d.guardarProd === 'audio') { B = nueva('mia'); B.producto = p.id; return ir('novedad'); }
-    ir('productos');
+    B = null; hecho = subido(); ir('productos');
   });
-  if ('borrar' in d) { if (!d.seguro) { d.seguro = 1; b.textContent = 'Toca otra vez para quitarlo'; return; } return ocupado(b, 'Quitando…', async () => { const e = copia(); e.productos = e.productos.filter(x => x.id !== B.nuevo.id); e.novedades = e.novedades.filter(x => x.producto !== B.nuevo.id); await guardar(e); aviso('Quitado del catálogo'); ir('productos'); }); }
+  if ('borrar' in d) { if (!d.seguro) { d.seguro = 1; b.textContent = 'Toca otra vez para quitarlo'; return; } return ocupado(b, 'Quitando…', async () => { const e = copia(); e.productos = e.productos.filter(x => x.id !== B.nuevo.id); e.novedades = e.novedades.filter(x => x.producto !== B.nuevo.id); await guardar(e); aviso('Quitado del catálogo y guardado'); ir('productos'); }); }
   if ('guardarDatos' in d) return ocupado(b, 'Guardando…', async () => {
     const w = $('#whatsapp').value.trim(), n = w.replace(/\D/g, ''); if (w && n.length < 8) throw new Error('Revisa el número de WhatsApp');
-    const e = copia(); e.puesto = { lugar: $('#lugar').value.trim(), whatsapp: !n ? '-' : '+' + (n.length === 9 ? '56' + n : n.length === 8 ? '569' + n : n), nota: $('#nota').value.trim() }; await guardar(e); aviso('Datos guardados'); ir('inicio');
+    const e = copia(); e.puesto = { lugar: $('#lugar').value.trim(), whatsapp: !n ? '-' : '+' + (n.length === 9 ? '56' + n : n.length === 8 ? '569' + n : n), nota: $('#nota').value.trim() }; await guardar(e); aviso('Datos guardados y subidos'); ir('inicio');
   });
   if ('bajar' in d) { const a = document.createElement('a'); a.href = $('#cartel').toDataURL('image/png'); a.download = 'cartel-don-nano.png'; a.click(); return; }
   if ('salir' in d) { if (!d.seguro) { d.seguro = 1; b.textContent = 'Toca otra vez. Para volver necesitas el enlace privado'; return; } localStorage.removeItem('dn-clave'); location.reload(); }

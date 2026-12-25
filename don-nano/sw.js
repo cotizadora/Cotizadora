@@ -1,5 +1,5 @@
-const V = 'dn-app-7';
-const APP = ['./', 'app.css', 'semilla.json', 'manifest.webmanifest', 'js/app.js', 'js/config.js', 'js/iconos.js', 'js/voces-ejemplo.js', 'js/audios.js', 'js/secciones.js', 'js/piezas.js', 'js/instalar.js', 'js/util.js', 'js/datos.js', 'js/semana.js', 'js/avisos.js', 'vendor/nostr.js', 'fonts/bowlby.woff2', 'fonts/hanken.woff2', 'icons/icon-192.png', 'audio/cancion.mp3', 'img/marca.webp'];
+const V = 'dn-app-8';
+const APP = ['./', 'app.css', 'semilla.json', 'manifest.webmanifest', 'js/app.js', 'js/config.js', 'js/iconos.js', 'js/voces-ejemplo.js', 'js/audios.js', 'js/secciones.js', 'js/piezas.js', 'js/instalar.js', 'js/util.js', 'js/datos.js', 'js/semana.js', 'js/avisos.js', 'js/version.js', 'vendor/nostr.js', 'fonts/bowlby.woff2', 'fonts/hanken.woff2', 'icons/icon-192.png', 'audio/cancion.mp3', 'img/marca.webp'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(APP.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith('dn-app-') && k !== V) await caches.delete(k);
@@ -8,7 +8,7 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin || !u.pathname.startsWith(new URL('./', location).pathname)) return;
-  if (e.request.headers.has('range')) return; // audio: que lo maneje el navegador
+  if (e.request.headers.has('range') || u.searchParams.has('revisa')) return; // audio: que lo maneje el navegador
   // Primero la red (para ver siempre lo último) y, si no hay señal, lo guardado.
   const llave = e.request.mode === 'navigate' ? './' : e.request;
   const fijo = /\/(img|fonts|icons|vendor)\//.test(u.pathname);

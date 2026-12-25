@@ -1,4 +1,5 @@
 // App de los clientes. La del puesto está en ../don-nano-puesto y usa js/puesto.js.
+import { prepararVersion } from './version.js';
 import { $, esc, plata, hoy, cuando, hace, fechaLarga, diaSemana, aviso, guion, paraVoz } from './util.js';
 import { datos, iniciar, alCambiar, media } from './datos.js';
 import { hayAvisos, avisosActivos, activarAvisos, apagarAvisos, repararAvisos, avisoLocal } from './avisos.js';
@@ -228,4 +229,5 @@ alCambiar(() => {
   else if (!pendiente && (instalada() || Date.now() - (+localStorage.getItem('dn-ofrecido') || 0) > 864e5)) { localStorage.setItem('dn-ofrecido', Date.now()); setTimeout(ofrecerAvisos, instalada() ? 0 : 2500); }
 })();
 setTimeout(() => { pendiente = ''; }, 30000);
+prepararVersion({ libre: () => audio.paused });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.warn);

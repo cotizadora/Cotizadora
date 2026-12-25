@@ -17,6 +17,7 @@ function conectar(url) {
   c = { url, ws: null, subs: new Map(), oks: new Map(), listo: null, fallas: 0 };
   con.set(url, c);
   const abrir = () => {
+    if (con.get(url) !== c) return; // la reemplazó una conexión nueva
     c.listo = new Promise(res => {
       let ws; try { ws = new WebSocket(url); } catch { return res(false); }
       c.ws = ws;
@@ -40,9 +41,12 @@ function conectar(url) {
   abrir();
   return c;
 }
+// Al volver a la app se conecta de nuevo: tras un rato en segundo plano, Android deja conexiones que parecen vivas y no reciben nada.
+let oculta = 0;
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible') return;
-  for (const [u, c] of con) if (c.ws && c.ws.readyState > 1) { const s = c.subs; con.delete(u); const n = conectar(u); for (const [k, v] of s) n.subs.set(k, v); }
+  if (document.visibilityState !== 'visible') { oculta = Date.now(); return; }
+  const rato = Date.now() - oculta > 30000;
+  for (const [u, c] of [...con]) if (c.ws && (c.ws.readyState > 1 || (rato && !c.oks.size))) { const s = c.subs; con.delete(u); c.subs = new Map(); try { c.ws.close(); } catch {} const n = conectar(u); for (const [k, v] of s) n.subs.set(k, v); }
 });
 
 // Escucha un filtro en todos los servidores. Devuelve cómo dejar de escuchar.
@@ -91,7 +95,12 @@ function poner(estado, nube) {
   estado.semanas ||= structuredClone(SEMANAS_INICIALES);
   datos.estado = estado; datos.deNube = nube; for (const f of oyentes) f(); }
 
+// Se cumple cuando algún servidor ya mandó lo último, o con false si no hay conexión.
+let avisaConectado;
+export const conectado = new Promise(r => { avisaConectado = r; });
+
 export async function iniciar() {
+  setTimeout(avisaConectado, 12000, false);
   const g = guardado();
   if (g) { ultimo = g.t; poner(g.estado, true); }
   else {
@@ -104,7 +113,7 @@ export async function iniciar() {
     ultimo = e.created_at;
     localStorage.setItem('dn-estado', JSON.stringify({ t: ultimo, estado }));
     poner(estado, true);
-  });
+  }, u => { if (con.get(u)?.ws?.readyState === 1) avisaConectado(true); });
 }
 
 export async function guardarEstado(sk, estado) {
