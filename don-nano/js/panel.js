@@ -1,10 +1,10 @@
-// Panel de Don Nano. Solo aparece en el teléfono que abrió el enlace privado con la clave.
+// Pantallas de la app del puesto. Solo funcionan con la clave del enlace privado.
 import { $, esc, plata, id, aviso, fechaLarga, hoy, cuando } from './util.js';
 import { hkdf, sha256 } from '../vendor/nostr.js';
 import { datos, guardarEstado, subirMedia } from './datos.js';
 import { avisarATodos, telefonos, mismaLlave } from './avisos.js';
 import { VOCES, MAX_SEG, sintetizar, grabar, dictar, puedeDictar, achicarFoto } from './voz.js';
-import { cargarFotos, meses, fechas } from './app.js';
+import { img, cargarFotos, meses, fechas, MARCA } from './piezas.js';
 import { URL_APP } from './config.js';
 import { I } from './iconos.js';
 
@@ -15,54 +15,73 @@ const copia = () => structuredClone(datos.estado);
 const guardar = e => guardarEstado(llaves().publicar, e);
 
 let V, pag = 'inicio', B = null, tel = null;
-export function entrar(v, nueva) { V = v; if (nueva) { pag = 'inicio'; B = null; } pintar(); }
-function ir(p) { pag = p; pintar(); scrollTo(0, 0); }
-function pintar() { V.innerHTML = `<div class="panel">${pag === 'inicio' ? '' : '<button class="volver" data-ir="inicio">← Mi puesto</button>'}${P[pag]()}</div>`; cargarFotos(V); A[pag]?.(); }
+export function entrar(v) { V = v; history.replaceState({ pag: 'inicio', n: 0 }, ''); pag = 'inicio'; B = null; pintar(); }
+// Llegaron datos nuevos: se repinta solo si no está escribiendo, grabando ni preparando algo.
+export function refrescar() { if (V && !rec && !B && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) pintar(); }
+// Cada pantalla queda en el historial para que el botón Atrás del teléfono vuelva a la anterior.
+function ir(p) {
+  const n = history.state?.n || 0;
+  if (p === 'inicio') { if (n) return history.go(-n); }
+  else history.pushState({ pag: p, n: n + 1 }, '');
+  mostrar(p);
+}
+function mostrar(p) { pag = p; pintar(); scrollTo(0, 0); }
+addEventListener('popstate', e => {
+  if (!V || !e.state) return;
+  if (rec) { const r = rec; rec = null; clearInterval(r.t); r.g.parar().catch(() => {}); }
+  const p = e.state.pag;
+  mostrar({ novedad: B?.voz, editar: B?.nuevo, enviado: B?.res }[p] === undefined && ['novedad', 'editar', 'enviado'].includes(p) ? 'inicio' : p);
+});
+function pintar() {
+  V.innerHTML = `<div class="panel">${pag === 'inicio' ? '' : '<button class="volver" data-ir="inicio">← Volver al inicio</button>'}${P[pag]()}</div>`;
+  cargarFotos(V); A[pag]?.();
+}
 async function ocupado(b, txt, f) {
   const h = b.innerHTML; b.disabled = true; b.textContent = txt;
   try { return await f(); } catch (e) { console.warn(e); aviso(e.message || 'Algo falló. Intenta de nuevo.', 5000); } finally { if (b.isConnected) { b.disabled = false; b.innerHTML = h; } }
 }
-const foto = r => `<img alt="" ${r?.startsWith('m:') ? `data-ref="${esc(r)}"` : `src="${esc(r || 'img/marca.webp')}"`}>`;
+const foto = r => img(r);
+const nueva = voz => ({ producto: null, nuevo: null, texto: '', voz, cual: VOCES[0][0], audio: null });
 const op = (p, i, t, s, c = '') => `<button class="op ${c}" data-ir="${p}">${I[i]}<span><b>${t}</b><small>${s}</small></span></button>`;
 
 const P = {
   inicio() {
     const f = fechas()[0];
-    return `<h1>Mi puesto</h1><div class="opciones">
-      ${op('novedad', 'megafono', 'Avisar una novedad', 'Foto, precio y tu voz. Llega a los celulares.', 'principal')}
+    return `<button class="graba" data-grabar><span class="bola">${I.mic}</span><b>Toca y habla</b><small>Cuenta qué llegó. Tu voz les llega a tus clientes.</small></button>
+      <button class="texto" data-escribir>Prefiero escribir y que lo diga la voz de la app</button>
+      <div class="opciones">
       ${op('calendario', 'calendario', 'Mis días de feria', f ? `Próxima: ${cuando(f)}` : 'Todavía no marcas fechas')}
       ${op('productos', 'catalogo', 'Mis productos', `${datos.estado.productos.length} en el catálogo`)}
       ${op('cartel', 'qr', 'Cartel con código QR', 'Para imprimir y poner en el puesto')}
       ${op('ajustes', 'ajustes', 'Datos del puesto', datos.estado.puesto.whatsapp ? 'Lugar y WhatsApp' : 'Falta poner tu WhatsApp')}</div>
-      <p class="nota" id="tel">${tel === null ? 'Contando celulares con avisos…' : textoTel()}</p>`;
+      <p class="nota" id="tel">${tel === null ? 'Contando celulares con avisos…' : textoTel()}</p>
+      <a class="b hueco" href="${URL_APP}" target="_blank" rel="noopener">Ver la app como cliente</a>`;
   },
   novedad() {
-    B ||= { producto: '', nuevo: null, texto: '', voz: 'app', cual: VOCES[0][0], audio: null };
-    const p = B.nuevo || datos.estado.productos.find(x => x.id === B.producto);
-    return `<h1>Avisar una novedad</h1>
-      <h2>1. ¿Qué llegó?</h2><div class="elige"><button data-nuevo aria-pressed="${!!B.nuevo}"><span class="mas">+</span>Producto nuevo</button>
-        ${datos.estado.productos.map(x => `<button data-elegir="${esc(x.id)}" aria-pressed="${!B.nuevo && B.producto === x.id}">${foto(x.foto)}${esc(x.nombre)}</button>`).join('')}</div>
-      ${B.nuevo ? ficha(B.nuevo) : ''}
-      <h2>2. ¿Qué quieres decir?</h2>
-      <label class="c"><span>Mensaje</span><textarea id="texto" maxlength="600" placeholder="Ej: Llegó la polera de la calavera a $12.990. Hay pocas.">${esc(B.texto)}</textarea></label>
-      <div class="fila">${puedeDictar ? `<button class="b chico hueco" data-dictar>${I.mic} Dictar</button>` : ''}${p ? '<button class="b chico hueco" data-sugerir>Escribir por mí</button>' : ''}</div>
-      <h2>3. ¿Con qué voz?</h2>
-      <div class="seg"><button data-voz="app" aria-pressed="${B.voz === 'app'}">Voz de la app</button><button data-voz="mia" aria-pressed="${B.voz === 'mia'}">Mi propia voz</button></div>
-      ${B.voz === 'app' ? `<label class="c"><span>Elige la voz</span><select id="cual">${VOCES.map(([k, t]) => `<option value="${k}" ${k === B.cual ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-        <button class="b hueco" data-crear>${B.audio ? 'Volver a crear el audio' : 'Crear el audio'}</button><div id="prog"></div>
-        <p class="nota">La primera vez baja la voz a este celular (97 MB). Hazlo con wifi.</p>`
-      : `<div class="grabar" id="grab"><button class="g" data-grabar aria-label="Grabar">${I.mic}</button><p id="gt">${B.audio ? 'Toca para grabar de nuevo' : 'Toca y habla. Máximo ' + MAX_SEG + ' segundos.'}</p></div>`}
-      ${B.audio ? '<div><p style="font-weight:700;margin-bottom:8px">Así se va a escuchar</p><audio controls id="previa"></audio></div>' : ''}
-      <button class="b rojo todo" data-publicar style="min-height:62px;font-size:19px">${I.megafono} Publicar y avisar</button>`;
+    const mia = B.voz === 'mia', p = B.nuevo || datos.estado.productos.find(x => x.id === B.producto);
+    const mensaje = `<label class="c"><span>${mia ? 'Texto para acompañar tu voz' : 'Mensaje'}</span><textarea id="texto" maxlength="600" placeholder="Ej: Llegó la polera de la calavera a $12.990. Hay pocas.">${esc(B.texto)}</textarea></label>
+      <div class="fila">${puedeDictar ? `<button class="b chico hueco" data-dictar>${I.mic} Dictar</button>` : ''}${p ? '<button class="b chico hueco" data-sugerir>Escribir por mí</button>' : ''}</div>`;
+    const quien = `<h2>¿De qué es?</h2><div class="elige"><button data-elegir="" aria-pressed="${!B.nuevo && B.producto === ''}"><span class="mas">${I.megafono}</span>Solo un mensaje</button>
+        <button data-nuevo aria-pressed="${!!B.nuevo}"><span class="mas">+</span>Producto nuevo</button>
+        ${datos.estado.productos.map(x => `<button data-elegir="${esc(x.id)}" aria-pressed="${!B.nuevo && B.producto === x.id}">${foto(x.foto)}${esc(x.nombre)}</button>`).join('')}</div>${B.nuevo ? ficha(B.nuevo) : ''}`;
+    const oye = B.audio ? `<div class="oye"><b>Así se va a escuchar</b><audio controls id="previa"></audio>${mia ? '<button class="b hueco" data-grabar>Grabar de nuevo</button>' : ''}</div>` : '';
+    const publica = `<button class="b rojo todo" data-publicar style="min-height:66px;font-size:20px">${I.megafono} Publicar y avisar</button>`;
+    return mia ? `<h1>Tu mensaje</h1>${oye || `<button class="graba" data-grabar><span class="bola">${I.mic}</span><b>Toca y habla</b><small>Máximo ${MAX_SEG} segundos</small></button>`}${quien}
+        <details class="mas" ${B.mas ? 'open' : ''}><summary>Más opciones</summary><div>${mensaje}<button class="b hueco" data-voz="app">Usar la voz de la app en vez de la mía</button></div></details>${publica}`
+      : `<h1>Con la voz de la app</h1>${quien}<h2>¿Qué quieres decir?</h2>${mensaje}
+        <label class="c"><span>Elige la voz</span><select id="cual">${VOCES.map(([k, t]) => `<option value="${k}" ${k === B.cual ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <button class="b hueco" data-crear>${B.audio ? 'Volver a crear el audio' : 'Escuchar cómo queda'}</button><div id="prog"></div>${oye}
+        <p class="nota">La primera vez baja la voz a este celular (97 MB). Hazlo con wifi.</p>
+        <button class="texto" data-voz="mia">Mejor grabo mi propia voz</button>${publica}`;
   },
   enviado() {
     const r = B?.res || {};
     return `<h1>¡Publicado!</h1><p>${r.error ? 'La novedad ya se ve en la app, pero los avisos no salieron. ' + esc(r.error) : r.total ? `El aviso salió a ${r.ok} de ${r.total} ${r.total === 1 ? 'celular' : 'celulares'}.` : 'La novedad ya se ve en la app. Todavía no hay celulares con avisos activados.'}</p>
-      <a class="b" href="#/novedades">Ver cómo quedó</a><button class="b hueco" data-ir="inicio">Volver a mi puesto</button>`;
+      <button class="b" data-ir="inicio">Listo</button><a class="b hueco" href="${URL_APP}" target="_blank" rel="noopener">Ver cómo quedó</a>`;
   },
   calendario() {
     const h = Object.values(datos.estado.dias).at(-1) || { desde: '10:00', hasta: '15:00' }; B = B?.dias ? B : { dias: structuredClone(datos.estado.dias), h: { ...h } };
-    const real = datos.estado.dias; datos.estado.dias = B.dias; const m = meses(true), prox = fechas(); datos.estado.dias = real;
+    const m = meses(true, B.dias), prox = fechas(B.dias);
     return `<h1>Mis días de feria</h1><p>Toca los días que vas a estar. La gente ve los mismos días en su app.</p>${m}
       <div class="dos"><label class="c"><span>Desde</span><input type="time" id="desde" value="${esc(B.h.desde)}"></label><label class="c"><span>Hasta</span><input type="time" id="hasta" value="${esc(B.h.hasta)}"></label></div>
       <p class="nota">${prox.length ? `${prox.length} ${prox.length === 1 ? 'día marcado' : 'días marcados'}. El próximo es ${cuando(prox[0])}.` : 'No hay días marcados.'}</p>
@@ -84,7 +103,7 @@ const P = {
       <label class="c"><span>WhatsApp para pedidos</span><input id="whatsapp" type="tel" inputmode="tel" placeholder="+56 9 1234 5678" value="${esc(p.whatsapp)}"></label>
       <p class="nota">Con tu número aparece el botón “Pedir por WhatsApp” en cada producto. Lo puede ver cualquiera que abra la app.</p>
       <label class="c"><span>Mensaje bajo el calendario (opcional)</span><textarea id="nota" maxlength="200">${esc(p.nota)}</textarea></label>
-      <button class="b todo" data-guardar-datos>Guardar</button><button class="b hueco" data-salir>Quitar el panel de este celular</button>`;
+      <button class="b todo" data-guardar-datos>Guardar</button><button class="b hueco" data-salir>Quitar mi puesto de este celular</button><p class="nota">¿Cambiaste de celular? Abre en el nuevo el mismo enlace privado.</p>`;
   },
 };
 const ficha = n => `<div class="panel" style="padding:0;gap:14px"><label class="b hueco" style="min-height:${n.foto ? 0 : 120}px;padding:${n.foto ? '6px' : '20px'}">${n.foto ? foto(n.foto).replace('<img', '<img style="width:100%;border-radius:8px;aspect-ratio:4/3;object-fit:cover"') : 'Sacar o elegir foto'}<input type="file" accept="image/*" id="foto" hidden></label>
@@ -96,8 +115,8 @@ const textoTel = () => tel === 0 ? 'Todavía no hay celulares con avisos activad
 
 /* ---------- lo que pasa después de pintar cada pantalla ---------- */
 const A = {
-  inicio() { if (B?.foto) URL.revokeObjectURL(B.foto); B = null; telefonos(llaves().publicar).then(l => { tel = l.length; const e = $('#tel'); if (e) e.textContent = textoTel(); }).catch(() => {}); },
-  novedad() { const a = $('#previa'); if (a) a.src = URL.createObjectURL(B.audio); $('#texto').oninput = e => { B.texto = e.target.value; if (B.voz === 'app' && B.audio) { B.audio = null; a?.closest('div').remove(); } }; const c = $('#cual'); if (c) c.onchange = () => { B.cual = +c.value; B.audio = null; pintar(); }; enlazar(); },
+  inicio() { B = null; telefonos(llaves().publicar).then(l => { tel = l.length; const e = $('#tel'); if (e) e.textContent = textoTel(); }).catch(() => {}); },
+  novedad() { const a = $('#previa'); if (a) a.src = URL.createObjectURL(B.audio); const m = $('details.mas'); if (m) m.ontoggle = () => { B.mas = m.open; }; $('#texto').oninput = e => { B.texto = e.target.value; if (B.voz === 'app' && B.audio) { B.audio = null; $('.oye')?.remove(); } }; const c = $('#cual'); if (c) c.onchange = () => { B.cual = +c.value; B.audio = null; pintar(); }; enlazar(); },
   editar: enlazar,
   calendario() { for (const k of ['desde', 'hasta']) $('#' + k).onchange = e => { B.h[k] = e.target.value; }; },
   cartel: dibujarCartel,
@@ -113,12 +132,19 @@ async function listoProducto(n) { const { blob, ...p } = n; if (blob) p.foto = a
 
 /* ---------- acciones ---------- */
 let rec = null, dejarDictar = null;
-async function terminarGrabacion() { const r = rec; rec = null; clearInterval(r.t); try { B.audio = await r.g.parar(); } catch (e) { aviso(e.message); } if (pag === 'novedad') pintar(); }
+async function terminarGrabacion() {
+  const r = rec; rec = null; clearInterval(r.t);
+  let a = null; try { a = await r.g.parar(); } catch (e) { aviso(e.message); }
+  if (pag === 'novedad' && B) { B.audio = a; return pintar(); }
+  if (!a) return pintar();
+  B = nueva('mia'); B.audio = a; ir('novedad');
+}
 document.addEventListener('click', async ev => {
-  const b = ev.target.closest('.panel button'); if (!b || !V?.contains(b)) return; const d = b.dataset;
+  let b = ev.target.closest('.panel button'); if (!b || !V?.contains(b)) return; const d = b.dataset;
   if (d.ir) { if (rec) await terminarGrabacion(); return ir(d.ir); }
+  if ('escribir' in d) { B = nueva('app'); return ir('novedad'); }
   if ('nuevo' in d) { B.nuevo = vacio(); B.producto = ''; return pintar(); }
-  if (d.elegir) { B.producto = d.elegir; B.nuevo = null; const s = $('.elige').scrollLeft; pintar(); $('.elige').scrollLeft = s; return; }
+  if (d.elegir !== undefined) { B.producto = d.elegir; B.nuevo = null; const s = $('.elige').scrollLeft; pintar(); $('.elige').scrollLeft = s; return; }
   if ('sugerir' in d) {
     const p = B.nuevo || datos.estado.productos.find(x => x.id === B.producto); if (!p.nombre || !p.precio) return aviso('Primero pon el nombre y el precio');
     const f = fechas()[0]; B.texto = `¡Hola! Aquí Don Nano. Llegó ${p.nombre.replace(/^./, c => c.toLowerCase())}, a ${plata(p.precio)}. ${f ? `Nos vemos ${cuando(f) === 'hoy' || cuando(f) === 'mañana' ? cuando(f) : 'el ' + cuando(f)} en la feria.` : 'Te espero en la feria.'}`; B.audio = B.voz === 'app' ? null : B.audio; return pintar();
@@ -128,12 +154,13 @@ document.addEventListener('click', async ev => {
     const antes = B.texto ? B.texto.trim() + ' ' : ''; b.innerHTML = I.parar + ' Te escucho…';
     dejarDictar = dictar(t => { B.texto = antes + t; const x = $('#texto'); if (x) x.value = B.texto; }, err => { dejarDictar = null; if (err && err !== 'no-speech' && err !== 'aborted') aviso(err === 'not-allowed' ? 'Falta permiso para usar el micrófono' : 'No se pudo dictar. Escríbelo.'); if (pag === 'novedad') { if (B.voz === 'app') B.audio = null; pintar(); } }); return;
   }
-  if (d.voz) { if (rec) await terminarGrabacion(); if (B.voz !== d.voz) { B.voz = d.voz; B.audio = null; } return pintar(); }
+  if (d.voz) { if (rec) await terminarGrabacion(); if (B.voz !== d.voz) { B.voz = d.voz; B.audio = null; } pintar(); return scrollTo(0, 0); }
   if ('grabar' in d) {
     if (rec) return terminarGrabacion();
     let g; try { g = await grabar(); } catch { return aviso('Falta permiso para usar el micrófono'); }
-    const ini = Date.now(); $('#grab').classList.add('grabando'); b.innerHTML = I.parar; b.setAttribute('aria-label', 'Terminar');
-    const tic = () => { const s = Math.floor((Date.now() - ini) / 1000); const e = $('#gt'); if (e) e.textContent = `Grabando ${s} s. Toca para terminar.`; if (s >= MAX_SEG && rec) terminarGrabacion(); };
+    if (pag === 'novedad' && B.audio) { B.audio = null; pintar(); scrollTo(0, 0); b = $('[data-grabar]'); }
+    const ini = Date.now(); b.classList.add('grabando'); b.innerHTML = `<span class="bola">${I.parar}</span><b id="gt"></b><small>Toca cuando termines</small>`;
+    const tic = () => { const s = Math.floor((Date.now() - ini) / 1000), e = $('#gt'); if (e) e.textContent = `Te escucho… ${s} s`; if (s >= MAX_SEG && rec) terminarGrabacion(); };
     rec = { g, t: setInterval(tic, 300) }; tic(); return;
   }
   if ('crear' in d) return ocupado(b, 'Creando…', crearVoz);
@@ -154,7 +181,7 @@ document.addEventListener('click', async ev => {
     const e = copia(); e.puesto = { lugar: $('#lugar').value.trim(), whatsapp: !n ? '' : '+' + (n.length === 9 ? '56' + n : n.length === 8 ? '569' + n : n), nota: $('#nota').value.trim() }; await guardar(e); aviso('Datos guardados'); ir('inicio');
   });
   if ('bajar' in d) { const a = document.createElement('a'); a.href = $('#cartel').toDataURL('image/png'); a.download = 'cartel-don-nano.png'; a.click(); return; }
-  if ('salir' in d) { if (!d.seguro) { d.seguro = 1; b.textContent = 'Toca otra vez. Para volver necesitas el enlace privado'; return; } localStorage.removeItem('dn-clave'); location.hash = '#/novedades'; location.reload(); }
+  if ('salir' in d) { if (!d.seguro) { d.seguro = 1; b.textContent = 'Toca otra vez. Para volver necesitas el enlace privado'; return; } localStorage.removeItem('dn-clave'); location.reload(); }
 });
 async function crearVoz() {
   if (!B.texto.trim()) throw new Error('Primero escribe o dicta el mensaje');
@@ -164,16 +191,16 @@ async function crearVoz() {
   if (pag === 'novedad') pintar();
 }
 async function publicar(b) {
-  if (!B.nuevo && !B.producto) throw new Error('Elige qué producto llegó');
+  if (!B.nuevo && B.producto === null) throw new Error('Elige de qué producto es, o toca “Solo un mensaje”');
   if (B.nuevo) revisar(B.nuevo);
-  if (!B.texto.trim()) throw new Error('Escribe o dicta el mensaje');
+  if (B.voz === 'app' && !B.texto.trim()) throw new Error('Escribe o dicta el mensaje');
   if (rec) await terminarGrabacion();
   if (!B.audio) { if (B.voz === 'mia') throw new Error('Falta grabar tu voz'); await crearVoz(); b = $('[data-publicar]'); if (b) { b.disabled = true; b.textContent = 'Publicando…'; } }
   const L = llaves(), e = copia(); let p;
-  if (B.nuevo) { p = await listoProducto(B.nuevo); e.productos.unshift(p); } else { p = e.productos.find(x => x.id === B.producto); p.nuevo = true; delete p.agotado; }
-  const n = { id: id(), producto: p.id, titulo: p.nombre, texto: B.texto.trim(), audio: await subirMedia(L.publicar, B.audio), ts: Date.now() };
+  if (B.nuevo) { p = await listoProducto(B.nuevo); e.productos.unshift(p); } else if (B.producto) { p = e.productos.find(x => x.id === B.producto); p.nuevo = true; delete p.agotado; }
+  const n = { id: id(), producto: p?.id || '', titulo: p?.nombre || 'Mensaje de Don Nano', texto: B.texto.trim(), audio: await subirMedia(L.publicar, B.audio), ts: Date.now() };
   e.novedades.unshift(n); await guardar(e);
-  const res = await avisarATodos(L, { id: n.id, titulo: `${p.nombre}, ${plata(p.precio)}`, texto: n.texto.slice(0, 220), foto: p.foto.startsWith('m:') ? '' : p.foto }).catch(x => ({ error: x.message }));
+  const res = await avisarATodos(L, { id: n.id, titulo: p ? `${p.nombre}, ${plata(p.precio)}` : n.titulo, texto: n.texto.slice(0, 220) || 'Toca para escuchar a Don Nano.', foto: !p || p.foto?.startsWith('m:') ? '' : p.foto }).catch(x => ({ error: x.message }));
   B = { res }; ir('enviado');
 }
 
@@ -181,7 +208,7 @@ async function publicar(b) {
 export async function dibujarCartel() {
   const c = $('#cartel'), x = c.getContext('2d'), W = c.width, { default: qr } = await import('../vendor/qr.js');
   await Promise.all([document.fonts.load('60px Bowlby'), document.fonts.load('700 40px Hanken')]);
-  const im = new Image(); im.src = 'img/marca.webp'; await im.decode();
+  const im = new Image(); im.src = MARCA; await im.decode();
   x.fillStyle = '#141211'; x.fillRect(0, 0, W, c.height); x.fillStyle = '#e2a948'; x.fillRect(0, 640, W, c.height - 640);
   x.globalCompositeOperation = 'lighten'; x.drawImage(im, W / 2 - 235, 20, 470, 470); x.globalCompositeOperation = 'source-over';
   x.textAlign = 'center'; x.fillStyle = '#e2a948'; x.font = '124px Bowlby'; x.fillText('Don Nano', W / 2, 600);

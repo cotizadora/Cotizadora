@@ -1,28 +1,23 @@
-import { $, esc, plata, hoy, cuando, hace, fechaLarga, diaSemana, sumar, MESES, aviso } from './util.js';
+// App de los clientes. La del puesto está en ../don-nano-puesto y usa js/puesto.js.
+import { $, esc, plata, cuando, hace, fechaLarga, aviso } from './util.js';
 import { datos, iniciar, alCambiar, media } from './datos.js';
 import { hayAvisos, avisosActivos, activarAvisos, apagarAvisos, renovar } from './avisos.js';
-import { URL_APP } from './config.js';
+import { URL_APP, URL_PUESTO } from './config.js';
+import { img, cargarFotos, fechas, meses, abrirHoja as abrir } from './piezas.js';
+import { instalada, esIOS, comoInstalar, prepararInstalar } from './instalar.js';
 import { I } from './iconos.js';
 
 const vista = $('#vista'), hoja = $('#hoja'), par = new URLSearchParams(location.search);
-export const instalada = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const esIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-export const soyNano = () => !!localStorage.getItem('dn-clave');
 let cat = localStorage.getItem('dn-cat') === 'cocina' ? 'cocina' : 'poleras', avisosOn = false;
 
-/* ---------- clave de Don Nano: llega en el enlace privado #clave=... ---------- */
-async function tomarClave() {
-  const m = location.hash.match(/^#clave=([\w-]{32})$/);
-  if (!m) return;
-  history.replaceState(null, '', './#/panel');
-  const { claveValida } = await import('./panel.js');
-  if (claveValida(m[1])) { localStorage.setItem('dn-clave', m[1]); aviso('Listo: este teléfono maneja el puesto'); }
-  else aviso('Ese enlace no es válido');
-}
+// Los enlaces privados antiguos llevan a la app del puesto.
+const alPuesto = () => location.hash.startsWith('#clave=') && (location.replace(URL_PUESTO + location.hash), true);
+alPuesto();
 
 /* ---------- audio ---------- */
 const audio = new Audio(); audio.preload = 'none';
-let sonando = null;
+let sonando = null, despues = null;
+const CANCION = 'audio/cancion.mp3';
 const reloj = s => isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '';
 function pintarAudio() {
   document.querySelectorAll('[data-oir]').forEach(b => {
@@ -34,7 +29,14 @@ function pintarAudio() {
   });
 }
 ['play', 'pause', 'timeupdate', 'ended', 'loadedmetadata'].forEach(e => audio.addEventListener(e, pintarAudio));
+audio.addEventListener('ended', () => { if (despues) { const f = despues; despues = null; f(); } });
+// La canción de novedades. Al terminar puede seguir con el mensaje de Don Nano.
+async function cancion(sigue = null) {
+  sonando = null; despues = sigue; audio.src = CANCION;
+  try { await audio.play(); } catch { despues = null; if (sigue) aviso('Toca el cassette para escuchar'); }
+}
 async function oir(nid) {
+  if (despues) { despues = null; audio.pause(); }
   const n = datos.estado.novedades.find(x => x.id === nid); if (!n?.audio) return;
   if (sonando === nid && !audio.paused) return audio.pause();
   if (sonando !== nid) {
@@ -48,9 +50,6 @@ async function oir(nid) {
 
 /* ---------- piezas ---------- */
 const producto = i => datos.estado.productos.find(p => p.id === i);
-const img = (ref, alt = '', c = '') => `<img ${c && `class="${c}"`} alt="${esc(alt)}" ${ref?.startsWith('m:') ? `data-ref="${esc(ref)}"` : `src="${esc(ref || 'img/marca.webp')}"`}>`;
-export function cargarFotos(e) { e.querySelectorAll('img[data-ref]').forEach(async i => { try { i.src = await media(i.dataset.ref); i.removeAttribute('data-ref'); } catch { i.src = 'img/marca.webp'; } }); }
-export const fechas = () => Object.keys(datos.estado.dias).filter(f => f >= hoy()).sort();
 const wa = () => (datos.estado.puesto.whatsapp || '').replace(/\D/g, '');
 
 function feria() {
@@ -64,10 +63,10 @@ function novedad(n, i) {
     <button class="cassette" data-oir="${esc(n.id)}" aria-label="Escuchar: ${esc(n.titulo)}"><span class="foto">${img(n.foto || p?.foto)}</span>
       <span class="ventana"><i class="rueda"></i><span class="cinta"><i></i></span><i class="rueda"></i></span>
       <span class="pie-c"><span class="accion"></span><span class="tiempo"></span></span></button>
-    <div class="cuerpo"><p>${esc(n.texto)}</p>${p ? `<span class="precio">${plata(p.precio)}</span>` : ''}</div>
+    <div class="cuerpo"><p>${esc(n.texto || 'Toca el cassette y escucha a Don Nano.')}</p>${p ? `<span class="precio">${plata(p.precio)}</span>` : ''}</div>
     ${p ? `<div class="botones"><button class="b chico hueco" data-prod="${esc(p.id)}">Ver producto</button></div>` : ''}</article>`;
 }
-const pideAvisos = () => avisosOn ? '' : `<section class="pide"><h2>Entérate antes de ir a la feria</h2><p>Te avisamos en el celular cuando llega algo nuevo, y lo escuchas con un toque.</p>
+const pideAvisos = () => avisosOn ? '' : `<section class="pide"><h2>Entérate antes de ir a la feria</h2><p>Tu celular suena cuando llega algo nuevo, y lo escuchas con un toque.</p>
   <button class="b todo" data-avisos>${I.campana} Avisarme de las novedades</button></section>`;
 
 /* ---------- páginas ---------- */
@@ -75,7 +74,7 @@ const paginas = {
   novedades() {
     const [a, ...r] = datos.estado.novedades;
     return feria() + (a ? novedad(a, 0) : '<div class="seccion"><h1>Pronto habrá novedades</h1></div>') + pideAvisos() + r.map((n, i) => novedad(n, i + 1)).join('')
-      + (avisosOn ? '<p class="nota seccion">Los avisos están activados en este celular. <button data-apagar style="text-decoration:underline;font-weight:700">Apagar</button></p>' : '');
+      + (avisosOn ? '<p class="nota seccion">Los avisos están activados en este celular.<br><button class="enlace" data-sonido>¿No suenan?</button> <button class="enlace" data-apagar>Apagar</button></p>' : '');
   },
   catalogo() {
     const l = datos.estado.productos.filter(p => p.cat === cat);
@@ -92,40 +91,21 @@ const paginas = {
       ${datos.estado.puesto.nota ? `<p class="seccion">${esc(datos.estado.puesto.nota)}</p>` : ''}`;
   },
 };
-export function meses(boton = false) {
-  const h = hoy(); let [a, m] = [+h.slice(0, 4), +h.slice(5, 7)], s = '';
-  for (let k = 0; k < 2; k++) {
-    const pre = `${a}-${String(m).padStart(2, '0')}-`, tot = new Date(Date.UTC(a, m, 0)).getUTCDate(), hueco = (diaSemana(pre + '01') + 6) % 7;
-    s += `<section class="mes"><h2>${MESES[m - 1]}</h2><div class="dias">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => `<span class="n">${x}</span>`).join('')}${'<span></span>'.repeat(hueco)}`;
-    for (let d = 1; d <= tot; d++) {
-      const f = pre + String(d).padStart(2, '0'), si = !!datos.estado.dias[f], c = `${si ? 'si' : ''} ${f < h ? 'paso' : ''} ${f === h ? 'hoy' : ''}`;
-      s += boton && f >= h ? `<button class="${c}" data-dia="${f}" aria-pressed="${si}" aria-label="${fechaLarga(f)}">${d}</button>` : `<span class="${c}">${d}</span>`;
-    }
-    s += '</div></section>'; if (++m > 12) { m = 1; a++; }
-  }
-  return s;
-}
-const RUTAS = [['novedades', 'Novedades'], ['catalogo', 'Catálogo'], ['calendario', 'Calendario'], ['panel', 'Mi puesto']];
+const RUTAS = [['novedades', 'Novedades'], ['catalogo', 'Catálogo'], ['calendario', 'Calendario']];
 const ruta = () => location.hash.match(/^#\/(\w+)/)?.[1] || 'novedades';
 let ultimaRuta;
-async function dibujar() {
+function dibujar() {
   if (!datos.estado) return;
-  let r = ruta(); if (r === 'panel' && !soyNano()) r = 'novedades'; if (r !== 'panel' && !paginas[r]) r = 'novedades';
+  let r = ruta(); if (!paginas[r]) r = 'novedades';
   document.body.dataset.pagina = r === 'catalogo' ? cat : r;
-  $('#menu').innerHTML = RUTAS.filter(([k]) => k !== 'panel' || soyNano()).map(([k, t]) => `<a href="#/${k}" ${k === r ? 'aria-current="page"' : ''}>${I[k]}${t}</a>`).join('');
-  if (r === 'panel') { const p = await import('./panel.js'); if (ruta() === 'panel') p.entrar(vista, ultimaRuta !== 'panel'); }
-  else { vista.innerHTML = paginas[r](); cargarFotos(vista); pintarAudio(); }
+  $('#menu').innerHTML = RUTAS.map(([k, t]) => `<a href="#/${k}" ${k === r ? 'aria-current="page"' : ''}>${I[k]}${t}</a>`).join('');
+  vista.innerHTML = paginas[r](); cargarFotos(vista); pintarAudio();
   if (ultimaRuta !== r) scrollTo(0, 0);
   ultimaRuta = r;
 }
-export const redibujar = dibujar;
 
 /* ---------- hoja ---------- */
-export function abrirHoja(html) {
-  hoja.innerHTML = `<button class="cerrar" data-cerrar aria-label="Cerrar">${I.cerrar}</button><div class="hoja">${html}</div>`;
-  cargarFotos(hoja); pintarAudio(); if (!hoja.open) hoja.showModal(); hoja.scrollTop = 0;
-}
-hoja.addEventListener('click', e => { if (e.target === hoja || e.target.closest('[data-cerrar]')) hoja.close(); });
+const abrirHoja = html => { abrir(html); pintarAudio(); };
 function verProducto(i) {
   const p = producto(i); if (!p) return;
   const n = datos.estado.novedades.find(x => x.producto === i && x.audio), t = wa();
@@ -148,32 +128,34 @@ async function pedirAvisos(b) {
   b.disabled = true;
   try {
     const r = await activarAvisos();
-    if (r === 'ok') { avisosOn = true; aviso('Listo, te avisaremos de las novedades'); dibujar(); }
-    else abrirHoja('<h2>Los avisos están bloqueados</h2><p>Toca el candado junto a la dirección de la página, entra a Permisos y activa Notificaciones.</p>');
+    if (r === 'ok') { avisosOn = true; hoja.close(); cancion(); aviso('Listo. Con esta canción llegan las novedades'); dibujar(); }
+    else abrirHoja('<h2>Los avisos están bloqueados</h2>' + (instalada() ? '<p>Mantén el dedo sobre el ícono de Don Nano, toca Información de la app, entra a Notificaciones y actívalas.</p>' : '<p>Toca el ícono junto a la dirección de la página, entra a Permisos y activa Notificaciones.</p>'));
   } catch (e) { console.warn(e); aviso('No se pudieron activar los avisos. Intenta de nuevo.'); }
   b.disabled = false;
 }
-let promptInst;
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); promptInst = e; });
-addEventListener('appinstalled', () => { promptInst = null; $('#instalar').hidden = true; aviso('Don Nano quedó en tu pantalla de inicio'); });
-function comoInstalar(motivo = '') {
-  abrirHoja(`<img src="icons/icon-192.png" width="84" height="84" alt="" style="border-radius:20px"><h2>Instala Don Nano</h2>${motivo && `<p>${motivo}</p>`}
-    ${esIOS ? '<ol class="pasos"><li>Abre esta página en Safari.</li><li>Toca el botón Compartir, el cuadrado con la flecha.</li><li>Elige <b>Agregar a inicio</b>.</li></ol>'
-      : '<ol class="pasos"><li>Abre esta página en Chrome.</li><li>Toca los tres puntos de arriba a la derecha.</li><li>Elige <b>Instalar app</b> o <b>Agregar a pantalla de inicio</b>.</li></ol>'}`);
+// Al instalarla, lo primero es ofrecer los avisos. Si dice que no, se vuelve a ofrecer otro día.
+function ofrecerAvisos() {
+  if (avisosOn || !hayAvisos() || Notification.permission === 'denied' || Date.now() - (+localStorage.getItem('dn-ofrecido') || 0) < 864e5) return;
+  localStorage.setItem('dn-ofrecido', Date.now());
+  abrirHoja(`<img src="icons/icon-192.png" width="84" height="84" alt="" style="border-radius:20px"><h2>Que suene cuando llegue algo nuevo</h2>
+    <p>Te aparece un aviso con sonido en la barra del celular. Lo tocas y escuchas la novedad.</p>
+    <button class="b todo" data-avisos>${I.campana} Activar avisos con sonido</button><button class="b hueco" data-cerrar>Ahora no</button>`);
 }
-$('#instalar').onclick = async () => { if (!promptInst) return comoInstalar(); promptInst.prompt(); await promptInst.userChoice; promptInst = null; };
-$('#instalar').hidden = instalada();
+const ayudaSonido = () => abrirHoja(`<h2>Si los avisos no suenan</h2><ol class="pasos"><li>Revisa que el celular no esté en silencio ni en No molestar.</li><li>Mantén el dedo sobre el ícono de Don Nano y toca <b>Información de la app</b>.</li>
+  <li>Entra a <b>Notificaciones</b> y toca el nombre de la categoría.</li><li>Deja activado el sonido. Ahí también puedes elegir el tono.</li></ol><button class="b" data-cancion>${I.play} Escuchar la canción de novedades</button>`);
+prepararInstalar({ id: 'cliente', nombre: 'Don Nano', alInstalar: ofrecerAvisos });
 
 /* ---------- eventos ---------- */
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-oir],[data-prod],[data-cat],[data-avisos],[data-apagar],[data-compartir]'); if (!b) return;
+  const b = e.target.closest('[data-oir],[data-prod],[data-cat],[data-avisos],[data-apagar],[data-compartir],[data-sonido],[data-cancion]'); if (!b) return;
   const d = b.dataset;
   if (d.oir) oir(d.oir); else if (d.prod) verProducto(d.prod); else if (d.compartir) compartir(d.compartir);
   else if (d.cat) { cat = d.cat; localStorage.setItem('dn-cat', cat); dibujar(); $(`[data-cat=${cat}]`)?.focus({ preventScroll: true }); }
   else if ('avisos' in d) pedirAvisos(b);
+  else if ('sonido' in d) ayudaSonido(); else if ('cancion' in d) cancion();
   else if ('apagar' in d) apagarAvisos().catch(() => {}).then(() => { avisosOn = false; dibujar(); });
 });
-addEventListener('hashchange', () => { if (location.hash.startsWith('#clave=')) tomarClave().then(dibujar); else { if (hoja.open) hoja.close(); dibujar(); } });
+addEventListener('hashchange', () => { if (alPuesto()) return; if (hoja.open) hoja.close(); dibujar(); });
 
 // Abre una novedad desde la notificación. Si aún no baja del servidor, espera a que llegue.
 let pendiente = par.get('novedad') || '';
@@ -181,23 +163,22 @@ function abrirNovedad() {
   if (!pendiente || !datos.estado?.novedades.some(n => n.id === pendiente)) return;
   const n = pendiente; pendiente = '';
   if (ruta() !== 'novedades') location.hash = '#/novedades';
-  setTimeout(() => { document.getElementById('n-' + n)?.scrollIntoView({ block: 'start' }); scrollBy(0, -70); if (sonando !== n || audio.paused) oir(n); }, 80);
+  setTimeout(() => { document.getElementById('n-' + n)?.scrollIntoView({ block: 'start' }); scrollBy(0, -70); if (sonando !== n || audio.paused) cancion(() => oir(n)); }, 80);
 }
-navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.tipo === 'abrir') { pendiente = e.data.id; abrirNovedad(); } });
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.tipo === 'abrir') { pendiente = e.data.id; abrirNovedad(); } else if (e.data?.tipo === 'llego' && document.visibilityState === 'visible' && audio.paused) cancion(); });
 
 let vistas = null;
 alCambiar(() => {
   const ids = datos.estado.novedades.map(n => n.id), nueva = vistas && datos.deNube && ids.find(i => !vistas.has(i));
-  if (nueva && !soyNano()) aviso('Llegó una novedad: ' + datos.estado.novedades.find(n => n.id === nueva).titulo, 5000);
+  if (nueva) aviso('Llegó una novedad: ' + datos.estado.novedades.find(n => n.id === nueva).titulo, 5000);
   vistas = new Set(ids);
-  const t = document.activeElement?.tagName;
-  if (!(ruta() === 'panel' && soyNano()) || !ultimaRuta) dibujar(); else if (!/INPUT|TEXTAREA|SELECT/.test(t)) dibujar();
+  dibujar();
   abrirNovedad();
 });
 (async () => {
-  await tomarClave();
   avisosOn = await avisosActivos().catch(() => false);
   await iniciar();
+  if (instalada() && !pendiente) ofrecerAvisos();
 })();
 setTimeout(() => { pendiente = ''; }, 30000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => renovar()).catch(console.warn);

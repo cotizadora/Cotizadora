@@ -1,0 +1,25 @@
+/* Colores propios del administrador: azul y blanco, para no confundirla con la app de los clientes. */
+.puesto{--azul:#1f3fae;--fondo:#e4ebfb;--tinta:#101b40;--suave:#46527c;--tarjeta:#fff;--negro2:#fff;--linea:#101b4030;--mostaza:var(--azul);color-scheme:light;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+.puesto #cabeza{background:var(--azul);color:#fff}
+.puesto .marca{color:#fff}.puesto .marca small{display:block;font:650 14px/1.2 var(--texto);color:#cfdbff;margin-top:3px}
+.puesto .b{background:var(--azul);color:#fff}.puesto .b.hueco{background:#fff;color:var(--azul)}.puesto .b.rojo{background:var(--rojo)}
+.puesto #cabeza .b{background:#fff;color:var(--azul)}
+.puesto input:not([type=checkbox],[type=file]),.puesto textarea,.puesto select{background:#fff}.puesto select option{background:#fff}
+.puesto .seg [aria-pressed=true]{background:var(--azul);color:#fff}
+.puesto .elige .mas{background:#e4ebfb}.puesto .elige .mas svg{width:44px;height:44px}
+.puesto .dias .si{background:var(--azul);color:#fff}
+.puesto #aviso{background:var(--tinta);color:#fff;bottom:calc(24px + env(safe-area-inset-bottom))}
+.puesto .cerrar{background:var(--tinta);color:#fff}
+
+.graba{width:100%;display:grid;justify-items:center;gap:14px;padding:26px 18px 24px;border-radius:24px;background:#fff;text-align:center}
+.graba .bola{width:148px;height:148px;border-radius:50%;background:var(--rojo);color:#fff;display:grid;place-items:center;box-shadow:0 0 0 12px #c23a2b26}
+.graba .bola svg{width:70px;height:70px}
+.graba b{font:400 27px/1.1 var(--titulo)}.graba small{font-size:17px;color:var(--suave);font-weight:600}
+.graba.grabando{background:var(--rojo);color:#fff}.graba.grabando small{color:#ffe6d6}
+.graba.grabando .bola{background:#fff;color:var(--rojo);box-shadow:none;animation:late2 1.1s infinite}@keyframes late2{50%{box-shadow:0 0 0 16px #ffffff38}}
+.texto{color:var(--azul);font-weight:700;text-decoration:underline;text-underline-offset:3px;min-height:44px;padding:4px 0;justify-self:start;text-align:left}
+.oye{background:#fff;border-radius:16px;padding:16px;display:grid;gap:12px}
+.oye audio{height:54px}
+details.mas{background:#fff;border-radius:16px;padding:0 16px}details.mas summary{font-weight:700;min-height:54px;display:flex;align-items:center;cursor:pointer}
+details.mas summary::after{content:"+";margin-left:auto;font:400 26px/1 var(--titulo)}details.mas[open] summary::after{content:"–"}
+details.mas>div{display:grid;gap:14px;padding-bottom:16px}

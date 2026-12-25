@@ -2,6 +2,8 @@
 export const DUENO = '03bf24de82696c5f8b319df8ce185e5ab78f8a95bed1eb73d40347c12f91a336';
 export const VAPID = 'BPBZ8zReyhg765YPfoqrPsHAPnREqm_m_gokYd-m8bCEKQ1dUUmO3li78Eu7wLFLk5Ds2rrcMRjNQygj-y3aisY';
 export const URL_APP = 'https://cotizadora.github.io/Cotizadora/don-nano/';
+export const RAIZ = new URL('../', import.meta.url).href;
+export const URL_PUESTO = new URL('../don-nano-puesto/', RAIZ).href;
 const prueba = globalThis.localStorage?.getItem('dn-prueba');
 // Servidores públicos y gratuitos (Nostr) donde queda guardado lo que publica Don Nano.
 export const SERVIDORES = prueba ? JSON.parse(prueba).servidores : [

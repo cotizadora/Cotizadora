@@ -1,5 +1,5 @@
 // Estado de la app: parte de semilla.json y se actualiza en vivo con lo que publica Don Nano.
-import { DUENO, SERVIDORES } from './config.js';
+import { DUENO, SERVIDORES, RAIZ } from './config.js';
 import { finalizeEvent, verifyEvent } from '../vendor/nostr.js';
 import { a64, de64, hoy, sumar, diaSemana, id, espera } from './util.js';
 
@@ -98,7 +98,7 @@ export async function iniciar() {
   const g = guardado();
   if (g) { ultimo = g.t; poner(g.estado, true); }
   else {
-    const s = await (await fetch('./semilla.json')).json();
+    const s = await (await fetch(RAIZ + 'semilla.json')).json();
     s.dias = calendarioDeEjemplo();
     if (!datos.estado) poner(s, false);
   }
@@ -135,7 +135,7 @@ export async function subirMedia(sk, blob) {
   urls.set(ref, Promise.resolve(URL.createObjectURL(blob)));
   return ref;
 }
-const rutaMedia = mid => new URL('media/' + mid, document.baseURI).href;
+const rutaMedia = mid => RAIZ + 'media/' + mid;
 
 export function media(ref) {
   if (!ref) return Promise.resolve('');
