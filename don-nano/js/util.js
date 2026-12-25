@@ -43,3 +43,6 @@ export function aviso(txt, ms = 3200) {
   const e = $('#aviso'); e.textContent = txt; e.classList.add('ver');
   clearTimeout(tAviso); tAviso = setTimeout(() => e.classList.remove('ver'), ms);
 }
+
+// Lo que se dice de un producto cuando Don Nano no lo ha grabado.
+export const guion = p => `${p.nombre}, a ${plata(p.precio)}. ${p.desc || ''}`.trim();

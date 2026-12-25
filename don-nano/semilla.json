@@ -1,26 +1,158 @@
 {
   "v": 1,
-  "puesto": { "lugar": "Puesto de Don Nano, en la feria", "whatsapp": "", "nota": "" },
+  "puesto": {
+    "lugar": "",
+    "whatsapp": "",
+    "nota": ""
+  },
   "productos": [
-    { "id": "calavera", "cat": "poleras", "nombre": "Calavera con audífonos", "precio": 12990, "foto": "img/calavera.webp", "desc": "Polera negra de algodón con estampado crema y rojo. Tallas S a XXL.", "nuevo": true },
-    { "id": "guitarra", "cat": "poleras", "nombre": "Guitarra en llamas", "precio": 12990, "foto": "img/guitarra.webp", "desc": "Polera negra de algodón. Tallas S a XXL." },
-    { "id": "condor", "cat": "poleras", "nombre": "Cóndor eléctrico", "precio": 13990, "foto": "img/condor.webp", "desc": "Polera negra con el cóndor sobre un rayo. Tallas M a XL." },
-    { "id": "cuernos", "cat": "poleras", "nombre": "Mano rockera", "precio": 12990, "foto": "img/cuernos.webp", "desc": "Polera negra de algodón. Tallas S a XL." },
-    { "id": "cassette", "cat": "poleras", "nombre": "Cassette Lado A", "precio": 11990, "foto": "img/cassette.webp", "desc": "Para los que rebobinaban con lápiz. Tallas S a XL." },
-    { "id": "amplificador", "cat": "poleras", "nombre": "Amplificador a todo volumen", "precio": 11990, "foto": "img/amplificador.webp", "desc": "Polera negra de algodón. Tallas M a XXL." },
-    { "id": "personalizada", "cat": "poleras", "nombre": "Polera personalizada", "precio": 14990, "foto": "img/personalizada.webp", "desc": "Trae tu dibujo, tu foto o el nombre de tu banda. Se entrega en la feria siguiente." },
-    { "id": "reloj", "cat": "cocina", "nombre": "Reloj de cocina 60 minutos", "precio": 4990, "foto": "img/reloj.webp", "desc": "Se gira y avisa. No usa pilas.", "nuevo": true },
-    { "id": "tijeras", "cat": "cocina", "nombre": "Tijeras de cocina", "precio": 3990, "foto": "img/tijeras.webp", "desc": "Acero inoxidable, con mango antideslizante." },
-    { "id": "abrelatas", "cat": "cocina", "nombre": "Abrelatas reforzado", "precio": 3490, "foto": "img/abrelatas.webp", "desc": "Mango grueso y engranaje de metal." },
-    { "id": "pinzas", "cat": "cocina", "nombre": "Pinzas con punta de silicona", "precio": 4490, "foto": "img/pinzas.webp", "desc": "No rayan el teflón. Se cierran con seguro." },
-    { "id": "espatula", "cat": "cocina", "nombre": "Espátula calada", "precio": 2990, "foto": "img/espatula.webp", "desc": "Para sartenes antiadherentes." },
-    { "id": "colador", "cat": "cocina", "nombre": "Colador de malla fina", "precio": 2990, "foto": "img/colador.webp", "desc": "Acero inoxidable, con gancho para apoyar en la olla." },
-    { "id": "cuchara-helado", "cat": "cocina", "nombre": "Cuchara para helado", "precio": 5490, "foto": "img/cuchara-helado.webp", "desc": "Con gatillo que suelta la bola entera." },
-    { "id": "moledor", "cat": "cocina", "nombre": "Moledor de papas", "precio": 3490, "foto": "img/moledor.webp", "desc": "Mango largo de acero, para puré y paltas." }
+    {
+      "id": "calavera",
+      "cat": "poleras",
+      "nombre": "Calavera con audífonos",
+      "precio": 12990,
+      "foto": "img/calavera.webp",
+      "desc": "Polera negra de algodón con estampado crema y rojo. Tallas S a XXL.",
+      "nuevo": true
+    },
+    {
+      "id": "guitarra",
+      "cat": "poleras",
+      "nombre": "Guitarra en llamas",
+      "precio": 12990,
+      "foto": "img/guitarra.webp",
+      "desc": "Polera negra de algodón. Tallas S a XXL."
+    },
+    {
+      "id": "condor",
+      "cat": "poleras",
+      "nombre": "Cóndor eléctrico",
+      "precio": 13990,
+      "foto": "img/condor.webp",
+      "desc": "Polera negra con el cóndor sobre un rayo. Tallas M a XL."
+    },
+    {
+      "id": "cuernos",
+      "cat": "poleras",
+      "nombre": "Mano rockera",
+      "precio": 12990,
+      "foto": "img/cuernos.webp",
+      "desc": "Polera negra de algodón. Tallas S a XL."
+    },
+    {
+      "id": "cassette",
+      "cat": "poleras",
+      "nombre": "Cassette Lado A",
+      "precio": 11990,
+      "foto": "img/cassette.webp",
+      "desc": "Para los que rebobinaban con lápiz. Tallas S a XL."
+    },
+    {
+      "id": "amplificador",
+      "cat": "poleras",
+      "nombre": "Amplificador a todo volumen",
+      "precio": 11990,
+      "foto": "img/amplificador.webp",
+      "desc": "Polera negra de algodón. Tallas M a XXL."
+    },
+    {
+      "id": "personalizada",
+      "cat": "poleras",
+      "nombre": "Polera personalizada",
+      "precio": 14990,
+      "foto": "img/personalizada.webp",
+      "desc": "Trae tu dibujo, tu foto o el nombre de tu banda. Se entrega en la feria siguiente."
+    },
+    {
+      "id": "reloj",
+      "cat": "cocina",
+      "nombre": "Reloj de cocina 60 minutos",
+      "precio": 4990,
+      "foto": "img/reloj.webp",
+      "desc": "Se gira y avisa. No usa pilas.",
+      "nuevo": true
+    },
+    {
+      "id": "tijeras",
+      "cat": "cocina",
+      "nombre": "Tijeras de cocina",
+      "precio": 3990,
+      "foto": "img/tijeras.webp",
+      "desc": "Acero inoxidable, con mango antideslizante."
+    },
+    {
+      "id": "abrelatas",
+      "cat": "cocina",
+      "nombre": "Abrelatas reforzado",
+      "precio": 3490,
+      "foto": "img/abrelatas.webp",
+      "desc": "Mango grueso y engranaje de metal."
+    },
+    {
+      "id": "pinzas",
+      "cat": "cocina",
+      "nombre": "Pinzas con punta de silicona",
+      "precio": 4490,
+      "foto": "img/pinzas.webp",
+      "desc": "No rayan el teflón. Se cierran con seguro."
+    },
+    {
+      "id": "espatula",
+      "cat": "cocina",
+      "nombre": "Espátula calada",
+      "precio": 2990,
+      "foto": "img/espatula.webp",
+      "desc": "Para sartenes antiadherentes."
+    },
+    {
+      "id": "colador",
+      "cat": "cocina",
+      "nombre": "Colador de malla fina",
+      "precio": 2990,
+      "foto": "img/colador.webp",
+      "desc": "Acero inoxidable, con gancho para apoyar en la olla."
+    },
+    {
+      "id": "cuchara-helado",
+      "cat": "cocina",
+      "nombre": "Cuchara para helado",
+      "precio": 5490,
+      "foto": "img/cuchara-helado.webp",
+      "desc": "Con gatillo que suelta la bola entera."
+    },
+    {
+      "id": "moledor",
+      "cat": "cocina",
+      "nombre": "Moledor de papas",
+      "precio": 3490,
+      "foto": "img/moledor.webp",
+      "desc": "Mango largo de acero, para puré y paltas."
+    }
   ],
   "novedades": [
-    { "id": "ej-calavera", "producto": "calavera", "titulo": "Llegó la polera de la calavera", "texto": "Negra, puro algodón, estampado firme que no se borra. Hay desde la S hasta la XXL y sale $12.990.", "audio": "audio/calavera.mp3", "ts": 1798203600000 },
-    { "id": "ej-reloj", "producto": "reloj", "titulo": "Relojes de cocina", "texto": "De sesenta minutos, para que no se queme nunca más el queque. Salen $4.990 y son poquitos.", "audio": "audio/reloj.mp3", "ts": 1798030800000 },
-    { "id": "ej-personalizada", "producto": "personalizada", "titulo": "Tu propia polera", "texto": "Tráeme tu dibujo, tu foto o el nombre de tu banda y te la estampo. Sale $14.990.", "audio": "audio/personalizada.mp3", "ts": 1797771600000 }
+    {
+      "id": "ej-calavera",
+      "producto": "calavera",
+      "titulo": "Llegó la polera de la calavera",
+      "texto": "Negra, puro algodón, estampado firme que no se borra. Hay desde la S hasta la XXL y sale $12.990.",
+      "audio": "audio/calavera.mp3",
+      "ts": 1798203600000
+    },
+    {
+      "id": "ej-reloj",
+      "producto": "reloj",
+      "titulo": "Relojes de cocina",
+      "texto": "De sesenta minutos, para que no se queme nunca más el queque. Salen $4.990 y son poquitos.",
+      "audio": "audio/reloj.mp3",
+      "ts": 1798030800000
+    },
+    {
+      "id": "ej-personalizada",
+      "producto": "personalizada",
+      "titulo": "Tu propia polera",
+      "texto": "Tráeme tu dibujo, tu foto o el nombre de tu banda y te la estampo. Sale $14.990.",
+      "audio": "audio/personalizada.mp3",
+      "ts": 1797771600000
+    }
   ]
 }

@@ -1,7 +1,8 @@
 // Estado de la app: parte de semilla.json y se actualiza en vivo con lo que publica Don Nano.
 import { DUENO, SERVIDORES, RAIZ } from './config.js';
 import { finalizeEvent, verifyEvent } from '../vendor/nostr.js';
-import { a64, de64, hoy, sumar, diaSemana, id, espera } from './util.js';
+import { a64, de64, hoy, id, espera } from './util.js';
+import { SEMANAS_INICIALES } from './semana.js';
 
 const TIPO = 30078, ESTADO = 'donnano/estado', TROZO = 44000;
 export const datos = { estado: null, deNube: false };
@@ -86,20 +87,15 @@ export const CAJA = TIPO;
 const guardado = () => { try { return JSON.parse(localStorage.getItem('dn-estado')); } catch { return null; } };
 let ultimo = 0;
 
-// Mientras Don Nano no marque su calendario, se muestran miércoles, sábados y domingos de ejemplo.
-function calendarioDeEjemplo() {
-  const dias = {};
-  for (let i = 0, h = hoy(); i < 42; i++) { const f = sumar(h, i); if ([0, 3, 6].includes(diaSemana(f)) && !/-(12-25|01-01)$/.test(f)) dias[f] = { desde: '10:00', hasta: '15:00' }; }
-  return dias;
-}
-function poner(estado, nube) { datos.estado = estado; datos.deNube = nube; for (const f of oyentes) f(); }
+function poner(estado, nube) {
+  estado.semanas ||= structuredClone(SEMANAS_INICIALES);
+  datos.estado = estado; datos.deNube = nube; for (const f of oyentes) f(); }
 
 export async function iniciar() {
   const g = guardado();
   if (g) { ultimo = g.t; poner(g.estado, true); }
   else {
     const s = await (await fetch(RAIZ + 'semilla.json')).json();
-    s.dias = calendarioDeEjemplo();
     if (!datos.estado) poner(s, false);
   }
   escuchar([{ kinds: [TIPO], authors: [DUENO], '#d': [ESTADO] }], e => {
@@ -112,7 +108,8 @@ export async function iniciar() {
 }
 
 export async function guardarEstado(sk, estado) {
-  const limpio = { ...estado, novedades: estado.novedades.slice(0, 25), dias: Object.fromEntries(Object.entries(estado.dias).filter(([f]) => f >= sumar(hoy(), -7))) };
+  const { dias, ...resto } = estado; // "dias" era el calendario antiguo
+  const limpio = { ...resto, novedades: estado.novedades.slice(0, 25), semanas: estado.semanas.filter((s, i) => !i || !s.a || s.a >= hoy()) };
   const ev = finalizeEvent({ kind: TIPO, created_at: Math.max(Math.floor(Date.now() / 1000), ultimo + 1), tags: [['d', ESTADO]], content: JSON.stringify(limpio) }, sk);
   if (ev.content.length > 60000) throw new Error('El catálogo quedó demasiado grande. Borra productos antiguos.');
   const n = await publicar(ev);
@@ -139,7 +136,7 @@ const rutaMedia = mid => RAIZ + 'media/' + mid;
 
 export function media(ref) {
   if (!ref) return Promise.resolve('');
-  if (!ref.startsWith('m:')) return Promise.resolve(ref);
+  if (!ref.startsWith('m:')) return Promise.resolve(RAIZ + ref);
   if (!urls.has(ref)) { const p = bajar(ref); urls.set(ref, p); p.catch(() => urls.delete(ref)); }
   return urls.get(ref);
 }

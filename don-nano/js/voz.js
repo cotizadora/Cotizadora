@@ -30,6 +30,13 @@ async function aMp3(m, hz) {
   const r = e.flush(); if (r.length) p.push(new Uint8Array(r));
   return new Blob(p, { type: 'audio/mpeg' });
 }
+// Un audio guardado en el teléfono (por ejemplo, uno de WhatsApp).
+export async function deArchivo(f) {
+  const c = new AudioContext(); let a;
+  try { a = await c.decodeAudioData(await f.arrayBuffer()); } catch { throw new Error('No pude leer ese audio. Prueba con otro.'); } finally { c.close(); }
+  if (a.duration > MAX_SEG + 1) throw new Error(`Ese audio dura más de ${MAX_SEG} segundos. Elige uno más corto.`);
+  return aMp3(a.getChannelData(0), a.sampleRate);
+}
 export async function grabar() {
   const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   const r = new MediaRecorder(st), p = []; r.ondataavailable = e => e.data.size && p.push(e.data); r.start(500);

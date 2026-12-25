@@ -7,7 +7,7 @@
 .puesto input:not([type=checkbox],[type=file]),.puesto textarea,.puesto select{background:#fff}.puesto select option{background:#fff}
 .puesto .seg [aria-pressed=true]{background:var(--azul);color:#fff}
 .puesto .elige .mas{background:#e4ebfb}.puesto .elige .mas svg{width:44px;height:44px}
-.puesto .dias .si{background:var(--azul);color:#fff}
+
 .puesto #aviso{background:var(--tinta);color:#fff;bottom:calc(24px + env(safe-area-inset-bottom))}
 .puesto .cerrar{background:var(--tinta);color:#fff}
 
@@ -23,3 +23,8 @@
 details.mas{background:#fff;border-radius:16px;padding:0 16px}details.mas summary{font-weight:700;min-height:54px;display:flex;align-items:center;cursor:pointer}
 details.mas summary::after{content:"+";margin-left:auto;font:400 26px/1 var(--titulo)}details.mas[open] summary::after{content:"–"}
 details.mas>div{display:grid;gap:14px;padding-bottom:16px}
+.fechas{display:grid;gap:12px}
+.prods li{flex-wrap:wrap}.acc{display:flex;gap:8px;width:100%}.acc .b{flex:1;min-height:46px}
+.escribe summary{font-weight:700;color:var(--azul);min-height:44px;display:flex;align-items:center;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.escribe>div{display:grid;gap:12px;padding-top:6px}
+.ojo{background:#fff1c9;border-radius:14px;padding:14px 16px;font-weight:650}
+.filas{background:#fff;border-radius:16px;padding:6px 14px}.fila-dia{display:grid;grid-template-columns:96px 1fr;align-items:center;gap:10px;padding:9px 0;font-weight:700}.fila-dia+.fila-dia{border-top:1px solid var(--linea)}

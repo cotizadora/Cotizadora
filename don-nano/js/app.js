@@ -1,11 +1,13 @@
 // App de los clientes. La del puesto está en ../don-nano-puesto y usa js/puesto.js.
-import { $, esc, plata, cuando, hace, fechaLarga, aviso } from './util.js';
+import { $, esc, plata, hoy, cuando, hace, fechaLarga, diaSemana, aviso, guion, paraVoz } from './util.js';
 import { datos, iniciar, alCambiar, media } from './datos.js';
-import { hayAvisos, avisosActivos, activarAvisos, apagarAvisos, renovar } from './avisos.js';
+import { hayAvisos, avisosActivos, activarAvisos, apagarAvisos, repararAvisos, avisoLocal } from './avisos.js';
+import { feriaDe, proximos, proximaFeria, cambiosPorVenir, DIAS, ORDEN } from './semana.js';
 import { URL_APP, URL_PUESTO } from './config.js';
-import { img, cargarFotos, fechas, meses, abrirHoja as abrir } from './piezas.js';
+import { img, cargarFotos, abrirHoja as abrir } from './piezas.js';
 import { instalada, esIOS, comoInstalar, prepararInstalar } from './instalar.js';
 import { I } from './iconos.js';
+import { audioProducto } from './audios.js';
 
 const vista = $('#vista'), hoja = $('#hoja'), par = new URLSearchParams(location.search);
 let cat = localStorage.getItem('dn-cat') === 'cocina' ? 'cocina' : 'poleras', avisosOn = false;
@@ -17,12 +19,14 @@ alPuesto();
 /* ---------- audio ---------- */
 const audio = new Audio(); audio.preload = 'none';
 let sonando = null, despues = null;
+let hablando = false;
 const CANCION = 'audio/cancion.mp3';
 const reloj = s => isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '';
 function pintarAudio() {
   document.querySelectorAll('[data-oir]').forEach(b => {
-    const soy = b.dataset.oir === sonando, va = soy && !audio.paused;
+    const soy = b.dataset.oir === sonando, va = soy && (hablando || !audio.paused);
     b.classList.toggle('suena', va); b.setAttribute('aria-pressed', va);
+    if (b.matches('.parlante')) { b.innerHTML = va ? I.pausa : I.parlante; return; }
     const a = $('.accion', b); if (a) a.innerHTML = (va ? I.pausa : I.play) + `<span>${va ? 'Pausar' : soy && audio.currentTime ? 'Seguir' : 'Escuchar'}</span>`;
     const i = $('.cinta i', b); if (i) i.style.width = soy && audio.duration ? audio.currentTime / audio.duration * 100 + '%' : 0;
     const t = $('.tiempo', b); if (t) t.textContent = soy && audio.duration ? reloj(audio.duration - audio.currentTime) : '';
@@ -32,19 +36,32 @@ function pintarAudio() {
 audio.addEventListener('ended', () => { if (despues) { const f = despues; despues = null; f(); } });
 // La canción de novedades. Al terminar puede seguir con el mensaje de Don Nano.
 async function cancion(sigue = null) {
-  sonando = null; despues = sigue; audio.src = CANCION;
+  callar(); sonando = null; despues = sigue; audio.src = CANCION;
   try { await audio.play(); } catch { despues = null; if (sigue) aviso('Toca el cassette para escuchar'); }
 }
-async function oir(nid) {
+function callar() { hablando = false; globalThis.speechSynthesis?.cancel(); }
+// Sin grabación, lo lee la voz del teléfono.
+function leer(clave, texto) {
+  if (!globalThis.speechSynthesis) { sonando = null; return aviso('Este producto todavía no tiene audio'); }
+  const v = new SpeechSynthesisUtterance(paraVoz(texto)), todas = speechSynthesis.getVoices().filter(x => /^es/i.test(x.lang));
+  v.lang = 'es-CL'; v.voice = todas.find(x => /CL|419|MX|US/i.test(x.lang)) || todas[0] || null;
+  v.onend = v.onerror = () => { if (sonando === clave) { hablando = false; sonando = null; pintarAudio(); } };
+  hablando = true; speechSynthesis.speak(v);
+}
+// clave: el id de una novedad, o 'p:' y el id de un producto.
+async function oir(clave) {
+  const p = clave.startsWith('p:') && producto(clave.slice(2)), n = p ? null : datos.estado.novedades.find(x => x.id === clave), ref = p ? audioProducto(p) : n?.audio;
+  if (!p && !ref) return;
   if (despues) { despues = null; audio.pause(); }
-  const n = datos.estado.novedades.find(x => x.id === nid); if (!n?.audio) return;
-  if (sonando === nid && !audio.paused) return audio.pause();
-  if (sonando !== nid) {
-    sonando = nid; audio.pause();
-    try { const u = await media(n.audio); if (sonando !== nid) return; audio.src = u; } catch { sonando = null; return aviso('No se pudo bajar el audio. Revisa tu conexión.'); }
-    if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: n.titulo, artist: 'Don Nano', artwork: [{ src: 'icons/icon-512.png', sizes: '512x512' }] });
+  if (hablando) { const era = sonando; callar(); sonando = null; if (era === clave) return pintarAudio(); }
+  if (sonando === clave && !audio.paused) return audio.pause();
+  if (sonando !== clave) {
+    sonando = clave; audio.pause();
+    if (!ref) { leer(clave, guion(p)); return pintarAudio(); }
+    try { const u = await media(ref); if (sonando !== clave) return; audio.src = u; } catch { sonando = null; return aviso('No se pudo bajar el audio. Revisa tu conexión.'); }
+    if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: p ? p.nombre : n.titulo, artist: 'Don Nano', artwork: [{ src: 'icons/icon-512.png', sizes: '512x512' }] });
   }
-  try { await audio.play(); } catch (e) { if (e.name === 'NotAllowedError') aviso('Toca el cassette para escuchar'); }
+  try { await audio.play(); } catch (e) { if (e.name === 'NotAllowedError') aviso('Toca otra vez para escuchar'); }
   pintarAudio();
 }
 
@@ -52,18 +69,19 @@ async function oir(nid) {
 const producto = i => datos.estado.productos.find(p => p.id === i);
 const wa = () => (datos.estado.puesto.whatsapp || '').replace(/\D/g, '');
 
+const seniales = () => { const l = datos.estado.puesto.lugar; return l === 'Puesto de Don Nano, en la feria' ? '' : l; };
 function feria() {
-  const f = fechas()[0]; if (!f) return '';
-  const d = datos.estado.dias[f], q = cuando(f), es = q === 'hoy';
-  return `<a class="feria ${es ? 'hoy' : ''}" href="#/calendario"><b>${es ? 'Hoy hay feria' : 'Próxima feria: ' + q}</b>De ${esc(d.desde)} a ${esc(d.hasta)}. ${esc(datos.estado.puesto.lugar)}</a>`;
+  const d = proximaFeria(); if (!d) return '';
+  const q = cuando(d.fecha), Q = q[0].toUpperCase() + q.slice(1);
+  return `<a class="feria ${q === 'hoy' ? 'hoy' : ''}" href="#/calendario"><b>${Q} en la feria de ${esc(d.feria)}</b>De ${esc(d.abre)} a ${esc(d.cierra)}. Ver la semana</a>`;
 }
 function novedad(n, i) {
   const p = producto(n.producto), T = i ? 'h2' : 'h1';
   return `<article class="nov" id="n-${esc(n.id)}"><p class="cuando">${i ? '' : 'Lo último, '}${hace(n.ts)}</p><${T}>${esc(n.titulo)}</${T}>
-    <button class="cassette" data-oir="${esc(n.id)}" aria-label="Escuchar: ${esc(n.titulo)}"><span class="foto">${img(n.foto || p?.foto)}</span>
+    ${n.audio ? `<button class="cassette" data-oir="${esc(n.id)}" aria-label="Escuchar: ${esc(n.titulo)}"><span class="foto">${img(n.foto || p?.foto)}</span>
       <span class="ventana"><i class="rueda"></i><span class="cinta"><i></i></span><i class="rueda"></i></span>
-      <span class="pie-c"><span class="accion"></span><span class="tiempo"></span></span></button>
-    <div class="cuerpo"><p>${esc(n.texto || 'Toca el cassette y escucha a Don Nano.')}</p>${p ? `<span class="precio">${plata(p.precio)}</span>` : ''}</div>
+      <span class="pie-c"><span class="accion"></span><span class="tiempo"></span></span></button>` : `<div class="solo-foto">${img(n.foto || p?.foto)}</div>`}
+    <div class="cuerpo"><p>${esc(n.texto || (n.audio ? 'Toca el cassette y escucha a Don Nano.' : p?.desc || ''))}</p>${p ? `<span class="precio">${plata(p.precio)}</span>` : ''}</div>
     ${p ? `<div class="botones"><button class="b chico hueco" data-prod="${esc(p.id)}">Ver producto</button></div>` : ''}</article>`;
 }
 const pideAvisos = () => avisosOn ? '' : `<section class="pide"><h2>Entérate antes de ir a la feria</h2><p>Tu celular suena cuando llega algo nuevo, y lo escuchas con un toque.</p>
@@ -74,20 +92,20 @@ const paginas = {
   novedades() {
     const [a, ...r] = datos.estado.novedades;
     return feria() + (a ? novedad(a, 0) : '<div class="seccion"><h1>Pronto habrá novedades</h1></div>') + pideAvisos() + r.map((n, i) => novedad(n, i + 1)).join('')
-      + (avisosOn ? '<p class="nota seccion">Los avisos están activados en este celular.<br><button class="enlace" data-sonido>¿No suenan?</button> <button class="enlace" data-apagar>Apagar</button></p>' : '');
+      + (avisosOn ? '<p class="nota seccion">Los avisos están activados en este celular.<br><button class="enlace" data-probar>Probar aviso</button> <button class="enlace" data-sonido>¿No suenan?</button> <button class="enlace" data-apagar>Apagar</button></p>' : '');
   },
   catalogo() {
     const l = datos.estado.productos.filter(p => p.cat === cat);
     return `<div class="pestanas" role="tablist">${[['poleras', 'Poleras'], ['cocina', 'Cocina']].map(([k, t]) => `<button role="tab" data-cat="${k}" aria-selected="${cat === k}">${t}</button>`).join('')}</div>
       <h1 class="seccion">${cat === 'poleras' ? 'Rock en negro' : 'Para tu cocina'}</h1>
-      <div class="rejilla">${l.map(p => `<button class="prod ${p.agotado ? 'agotado' : ''}" data-prod="${esc(p.id)}"><span class="f">${img(p.foto)}</span>${p.agotado || p.nuevo ? `<span class="sello">${p.agotado ? 'Agotado' : 'Nuevo'}</span>` : ''}
-        <span class="precio">${plata(p.precio)}</span><span class="nom">${esc(p.nombre)}</span></button>`).join('') || '<p>Todavía no hay productos aquí.</p>'}</div>`;
+      <div class="rejilla">${l.map(p => `<div class="prod ${p.agotado ? 'agotado' : ''}"><button class="ver" data-prod="${esc(p.id)}"><span class="f">${img(p.foto)}</span>${p.agotado || p.nuevo ? `<span class="sello">${p.agotado ? 'Agotado' : 'Nuevo'}</span>` : ''}
+        <span class="precio">${plata(p.precio)}</span><span class="nom">${esc(p.nombre)}</span></button><button class="parlante" data-oir="p:${esc(p.id)}" aria-label="Escuchar a Don Nano: ${esc(p.nombre)}">${I.parlante}</button></div>`).join('') || '<p>Todavía no hay productos aquí.</p>'}</div>`;
   },
   calendario() {
-    const f = fechas();
-    return `<div class="seccion"><h1>${f[0] ? (cuando(f[0]) === 'hoy' ? 'Hoy hay feria' : 'Nos vemos ' + (cuando(f[0]) === 'mañana' ? 'mañana' : 'el ' + cuando(f[0]))) : 'Sin fechas por ahora'}</h1>
-      <p class="sub" style="margin-top:10px">${esc(datos.estado.puesto.lugar)}</p></div>${meses()}
-      <ul class="lista" style="margin-top:28px">${f.slice(0, 6).map(x => `<li><b>${fechaLarga(x)}</b><span>${esc(datos.estado.dias[x].desde)} a ${esc(datos.estado.dias[x].hasta)}</span></li>`).join('')}</ul>
+    const d = proximaFeria(), q = d && cuando(d.fecha);
+    return `<div class="seccion"><h1>${d ? `${q === 'hoy' ? 'Hoy' : 'Nos vemos ' + (q === 'mañana' ? q : 'el ' + DIAS[diaSemana(d.fecha)].toLowerCase())} en ${esc(d.feria)}` : 'Sin ferias por ahora'}</h1>${seniales() ? `<p class="sub" style="margin-top:10px">${esc(seniales())}</p>` : ''}</div>
+      <ul class="semana">${proximos().map(f => { const x = feriaDe(f); return `<li class="${f === hoy() ? 'hoy' : ''} ${x ? '' : 'libre'}"><span class="d">${f === hoy() ? 'Hoy' : DIAS[diaSemana(f)]}<b>${+f.slice(8)}</b></span><span class="q">${x ? `${esc(x.feria)}<small>De ${esc(x.abre)} a ${esc(x.cierra)}</small>` : 'Libre'}</span></li>`; }).join('')}</ul>
+      ${cambiosPorVenir().map(c => `<section class="seccion"><h2>${c.a === c.de ? `El ${fechaLarga(c.de)}` : `Desde el ${fechaLarga(c.de)}${c.a ? ` hasta el ${fechaLarga(c.a)}` : ''}`}</h2><ul class="lista">${ORDEN.filter(i => c.a !== c.de || i === diaSemana(c.de)).map(i => `<li><b>${DIAS[i]}</b><span>${esc(c.dias[i] || 'Libre')}</span></li>`).join('')}</ul></section>`).join('')}
       ${datos.estado.puesto.nota ? `<p class="seccion">${esc(datos.estado.puesto.nota)}</p>` : ''}`;
   },
 };
@@ -108,10 +126,10 @@ function dibujar() {
 const abrirHoja = html => { abrir(html); pintarAudio(); };
 function verProducto(i) {
   const p = producto(i); if (!p) return;
-  const n = datos.estado.novedades.find(x => x.producto === i && x.audio), t = wa();
+  const t = wa();
   abrirHoja(`${img(p.foto, p.nombre, 'grande')}<div><span class="precio">${plata(p.precio)}</span></div><h2>${esc(p.nombre)}</h2><p>${esc(p.desc)}</p>
     ${p.agotado ? '<p><b>Agotado por ahora.</b> Activa los avisos y te contamos cuando vuelva.</p>' : ''}
-    ${n ? `<button class="b" data-oir="${esc(n.id)}"><span class="accion" style="display:flex;gap:9px;align-items:center"></span></button>` : ''}
+    <button class="b" data-oir="p:${esc(p.id)}"><span class="accion" style="display:flex;gap:9px;align-items:center"></span></button>
     <div class="fila">${t && !p.agotado ? `<a class="b" target="_blank" rel="noopener" href="https://wa.me/${t}?text=${encodeURIComponent(`Hola Don Nano, me interesa: ${p.nombre} (${plata(p.precio)}). ¿Me lo guardas para la feria?`)}">Pedir por WhatsApp</a>` : ''}
     <button class="b hueco" data-compartir="${esc(p.id)}">${I.compartir} Compartir</button></div>`);
 }
@@ -122,21 +140,21 @@ async function compartir(i) {
 }
 
 /* ---------- avisos e instalación ---------- */
+const probarAviso = () => avisoLocal('Así te avisa Don Nano', 'Cuando llegue algo nuevo, te aparece aquí con sonido.', 'prueba').catch(console.warn);
 async function pedirAvisos(b) {
   if (esIOS && !instalada()) return comoInstalar('En iPhone los avisos funcionan cuando la app está instalada.');
   if (!hayAvisos()) return aviso('Este navegador no permite avisos. Ábrela en Chrome.');
-  b.disabled = true;
+  b.disabled = true; b.textContent = 'Activando…';
   try {
     const r = await activarAvisos();
-    if (r === 'ok') { avisosOn = true; hoja.close(); cancion(); aviso('Listo. Con esta canción llegan las novedades'); dibujar(); }
+    if (r === 'ok') { avisosOn = true; localStorage.removeItem('dn-apagado'); hoja.close(); cancion(); probarAviso(); aviso('Listo. Te mandamos un aviso de prueba'); dibujar(); }
     else abrirHoja('<h2>Los avisos están bloqueados</h2>' + (instalada() ? '<p>Mantén el dedo sobre el ícono de Don Nano, toca Información de la app, entra a Notificaciones y actívalas.</p>' : '<p>Toca el ícono junto a la dirección de la página, entra a Permisos y activa Notificaciones.</p>'));
-  } catch (e) { console.warn(e); aviso('No se pudieron activar los avisos. Intenta de nuevo.'); }
-  b.disabled = false;
+  } catch (e) { console.warn(e); abrirHoja(`<h2>No se activaron los avisos</h2><p>${esc(e.message)}</p><button class="b todo" data-avisos>Intentar de nuevo</button>`); }
+  if (b.isConnected) { b.disabled = false; b.innerHTML = I.campana + ' Activar avisos con sonido'; }
 }
-// Al instalarla, lo primero es ofrecer los avisos. Si dice que no, se vuelve a ofrecer otro día.
+// Al instalarla, lo primero es ofrecer los avisos. Mientras no los active, se vuelve a ofrecer cada vez que la abre.
 function ofrecerAvisos() {
-  if (avisosOn || !hayAvisos() || Notification.permission === 'denied' || Date.now() - (+localStorage.getItem('dn-ofrecido') || 0) < 864e5) return;
-  localStorage.setItem('dn-ofrecido', Date.now());
+  if (avisosOn || !hayAvisos() || localStorage.getItem('dn-apagado')) return;
   abrirHoja(`<img src="icons/icon-192.png" width="84" height="84" alt="" style="border-radius:20px"><h2>Que suene cuando llegue algo nuevo</h2>
     <p>Te aparece un aviso con sonido en la barra del celular. Lo tocas y escuchas la novedad.</p>
     <button class="b todo" data-avisos>${I.campana} Activar avisos con sonido</button><button class="b hueco" data-cerrar>Ahora no</button>`);
@@ -147,12 +165,12 @@ prepararInstalar({ id: 'cliente', nombre: 'Don Nano', alInstalar: ofrecerAvisos 
 
 /* ---------- eventos ---------- */
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-oir],[data-prod],[data-cat],[data-avisos],[data-apagar],[data-compartir],[data-sonido],[data-cancion]'); if (!b) return;
+  const b = e.target.closest('[data-oir],[data-prod],[data-cat],[data-avisos],[data-apagar],[data-compartir],[data-sonido],[data-cancion],[data-probar]'); if (!b) return;
   const d = b.dataset;
   if (d.oir) oir(d.oir); else if (d.prod) verProducto(d.prod); else if (d.compartir) compartir(d.compartir);
   else if (d.cat) { cat = d.cat; localStorage.setItem('dn-cat', cat); dibujar(); $(`[data-cat=${cat}]`)?.focus({ preventScroll: true }); }
   else if ('avisos' in d) pedirAvisos(b);
-  else if ('sonido' in d) ayudaSonido(); else if ('cancion' in d) cancion();
+  else if ('probar' in d) probarAviso(); else if ('sonido' in d) ayudaSonido(); else if ('cancion' in d) cancion();
   else if ('apagar' in d) apagarAvisos().catch(() => {}).then(() => { avisosOn = false; dibujar(); });
 });
 addEventListener('hashchange', () => { if (alPuesto()) return; if (hoja.open) hoja.close(); dibujar(); });
@@ -163,14 +181,18 @@ function abrirNovedad() {
   if (!pendiente || !datos.estado?.novedades.some(n => n.id === pendiente)) return;
   const n = pendiente; pendiente = '';
   if (ruta() !== 'novedades') location.hash = '#/novedades';
-  setTimeout(() => { document.getElementById('n-' + n)?.scrollIntoView({ block: 'start' }); scrollBy(0, -70); if (sonando !== n || audio.paused) cancion(() => oir(n)); }, 80);
+  setTimeout(() => { document.getElementById('n-' + n)?.scrollIntoView({ block: 'start' }); scrollBy(0, -70); if (sonando !== n || audio.paused) cancion(datos.estado.novedades.find(x => x.id === n)?.audio ? () => oir(n) : null); }, 80);
 }
 navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.tipo === 'abrir') { pendiente = e.data.id; abrirNovedad(); } else if (e.data?.tipo === 'llego' && document.visibilityState === 'visible' && audio.paused) cancion(); });
 
 let vistas = null;
 alCambiar(() => {
   const ids = datos.estado.novedades.map(n => n.id), nueva = vistas && datos.deNube && ids.find(i => !vistas.has(i));
-  if (nueva) aviso('Llegó una novedad: ' + datos.estado.novedades.find(n => n.id === nueva).titulo, 5000);
+  if (nueva) {
+    const n = datos.estado.novedades.find(x => x.id === nueva), p = producto(n.producto);
+    aviso('Llegó una novedad: ' + n.titulo, 5000);
+    if (avisosOn && Date.now() - n.ts < 36e5) avisoLocal(p ? `${n.titulo}, ${plata(p.precio)}` : n.titulo, n.texto || 'Toca para escuchar a Don Nano.', n.id, n.id).catch(console.warn);
+  }
   vistas = new Set(ids);
   dibujar();
   abrirNovedad();
@@ -178,7 +200,9 @@ alCambiar(() => {
 (async () => {
   avisosOn = await avisosActivos().catch(() => false);
   await iniciar();
+  const bien = await repararAvisos().catch(e => (console.warn(e), false));
+  if (bien !== avisosOn) { avisosOn = bien; dibujar(); }
   if (instalada() && !pendiente) ofrecerAvisos();
 })();
 setTimeout(() => { pendiente = ''; }, 30000);
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => renovar()).catch(console.warn);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.warn);

@@ -1,5 +1,5 @@
-const V = 'dn-app-2';
-const APP = ['./', 'app.css', 'semilla.json', 'manifest.webmanifest', 'js/app.js', 'js/config.js', 'js/iconos.js', 'js/piezas.js', 'js/instalar.js', 'js/util.js', 'js/datos.js', 'js/avisos.js', 'vendor/nostr.js', 'fonts/bowlby.woff2', 'fonts/hanken.woff2', 'icons/icon-192.png', 'audio/cancion.mp3', 'img/marca.webp'];
+const V = 'dn-app-4';
+const APP = ['./', 'app.css', 'semilla.json', 'manifest.webmanifest', 'js/app.js', 'js/config.js', 'js/iconos.js', 'js/voces-ejemplo.js', 'js/audios.js', 'js/piezas.js', 'js/instalar.js', 'js/util.js', 'js/datos.js', 'js/semana.js', 'js/avisos.js', 'vendor/nostr.js', 'fonts/bowlby.woff2', 'fonts/hanken.woff2', 'icons/icon-192.png', 'audio/cancion.mp3', 'img/marca.webp'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(APP.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith('dn-app-') && k !== V) await caches.delete(k);
@@ -16,7 +16,7 @@ self.addEventListener('fetch', e => {
     const c = await caches.open(V), g = await c.match(llave);
     if (fijo && g) return g;
     try {
-      const r = await fetch(e.request);
+      const r = await (fijo ? fetch(e.request) : fetch(e.request.url, { cache: 'no-cache' }));
       if (r.ok && r.status === 200) c.put(llave, r.clone());
       return r;
     } catch (err) { if (g) return g; throw err; }
@@ -31,8 +31,8 @@ self.addEventListener('push', e => {
       body: d.texto || 'Toca para ver qué llegó.',
       icon: base + 'icons/icon-192.png', badge: base + 'icons/badge.png',
       image: d.foto ? base + d.foto : undefined,
-      tag: d.id || 'novedad', renotify: true, silent: false, vibrate: [120, 60, 120, 60, 240], lang: 'es-CL',
-      data: { id: d.id || '' }, actions: d.id ? [{ action: 'oir', title: '▶ Escuchar' }] : [],
+      tag: d.id || 'novedad', renotify: !(await self.registration.getNotifications({ tag: d.id || 'novedad' })).length, silent: false, vibrate: [120, 60, 120, 60, 240], lang: 'es-CL',
+      data: { id: d.id || '' }, actions: d.id ? [{ action: 'oir', title: d.audio === false ? 'Ver' : '▶ Escuchar' }] : [],
     });
     for (const c of await clients.matchAll({ type: 'window' })) c.postMessage({ tipo: 'llego', id: d.id });
   })());

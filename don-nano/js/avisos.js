@@ -6,9 +6,11 @@ import { url64, de64, a64 } from './util.js';
 
 const ETIQ = 'donnano-telefono';
 export const hayAvisos = () => 'PushManager' in window && 'Notification' in window && 'serviceWorker' in navigator;
+const suscripcion = async () => (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+// Activos de verdad: hay permiso, el teléfono está suscrito y su dirección quedó anotada para Don Nano.
 export const avisosActivos = async () => {
   if (!hayAvisos() || Notification.permission !== 'granted') return false;
-  const r = await navigator.serviceWorker.getRegistration(); return !!(await r?.pushManager.getSubscription());
+  const s = await suscripcion(); return !!s && localStorage.getItem('dn-anotado') === s.endpoint;
 };
 function miLlave() {
   let k = localStorage.getItem('dn-tel');
@@ -20,24 +22,35 @@ async function dejarDireccion(contenido) {
   const c = nip44.encrypt(JSON.stringify(contenido), nip44.getConversationKey(sk, DUENO));
   return publicar(firmar(sk, ETIQ, c, [['t', ETIQ]]));
 }
+const conLimite = (p, ms, txt) => Promise.race([p, new Promise((_, r) => setTimeout(() => r(new Error(txt)), ms))]);
 export async function activarAvisos() {
-  if (await Notification.requestPermission() !== 'granted') return 'bloqueado';
-  const r = await navigator.serviceWorker.ready;
+  if (Notification.permission !== 'granted' && await Notification.requestPermission() !== 'granted') return 'bloqueado';
+  const r = await conLimite(navigator.serviceWorker.ready, 15000, 'La app no terminó de cargar. Ciérrala, ábrela de nuevo e intenta otra vez.');
   let s = await r.pushManager.getSubscription();
   if (s && url64(s.options.applicationServerKey || new ArrayBuffer(0)) !== VAPID) { await s.unsubscribe(); s = null; }
-  s ||= await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: de64(VAPID) });
+  if (!s) try { s = await conLimite(r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: de64(VAPID) }), 25000, 'El servicio de avisos de Google no respondió. Revisa tu conexión.'); }
+  catch (e) { throw new Error(e.name === 'AbortError' ? 'El servicio de avisos de Google rechazó este teléfono. Actualiza Chrome e intenta de nuevo.' : e.message); }
   const j = s.toJSON();
-  if (!await dejarDireccion({ e: j.endpoint, k: j.keys })) throw new Error('sin conexión');
-  localStorage.setItem('dn-avisos', Date.now());
+  let n = 0; for (let i = 0; i < 3 && !n; i++) n = await dejarDireccion({ e: j.endpoint, k: j.keys });
+  if (!n) throw new Error('No pudimos anotar este teléfono. Revisa tu conexión.');
+  localStorage.setItem('dn-anotado', j.endpoint); localStorage.setItem('dn-avisos', Date.now());
   return 'ok';
 }
 export async function apagarAvisos() {
-  const r = await navigator.serviceWorker.getRegistration(), s = await r?.pushManager.getSubscription();
-  await s?.unsubscribe(); await dejarDireccion({}); localStorage.removeItem('dn-avisos');
+  localStorage.removeItem('dn-anotado'); localStorage.removeItem('dn-avisos'); localStorage.setItem('dn-apagado', 1);
+  await (await suscripcion())?.unsubscribe(); await dejarDireccion({});
 }
-// Renueva la dirección una vez por semana por si el navegador la cambió.
-export async function renovar() {
-  if (await avisosActivos() && Date.now() - (+localStorage.getItem('dn-avisos') || 0) > 7 * 864e5) await activarAvisos();
+// Al abrir la app: si ya hay permiso pero falta algo, lo completa solo. Una vez al día vuelve a anotar el teléfono.
+export async function repararAvisos() {
+  if (!hayAvisos() || Notification.permission !== 'granted' || localStorage.getItem('dn-apagado')) return false;
+  if (!await avisosActivos() || Date.now() - (+localStorage.getItem('dn-avisos') || 0) > 864e5) await activarAvisos();
+  return avisosActivos();
+}
+// Aviso en la barra hecho por el mismo teléfono: sirve de prueba y de respaldo cuando la app está abierta.
+export async function avisoLocal(titulo, texto, tag, novedad = '') {
+  if (!hayAvisos() || Notification.permission !== 'granted') return;
+  const r = await navigator.serviceWorker.ready; if ((await r.getNotifications({ tag })).length) return;
+  await r.showNotification(titulo, { body: texto, icon: 'icons/icon-192.png', badge: 'icons/badge.png', tag, silent: false, vibrate: [120, 60, 120, 60, 240], lang: 'es-CL', data: { id: novedad } });
 }
 
 /* ---------- lado de Don Nano ---------- */

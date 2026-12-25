@@ -7,6 +7,7 @@ export const I = {
   calendario: t('<rect x="3" y="5" width="18" height="16" rx="2.500"/><path d="M3 10h18M8 2.500V7M16 2.500V7"/>'),
   panel: t('<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.200"/><circle cx="8" cy="17" r="2.200"/>'),
   mic: t('<rect x="9" y="2.500" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.500"/>'),
+  parlante: t('<path d="M4 9.500v5h3.500L12.500 19V5L7.500 9.500z" fill="currentColor"/><path d="M16 9a4.200 4.200 0 0 1 0 6M18.800 6.200a8.200 8.200 0 0 1 0 11.600"/>'),
   parar: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.500"/></svg>',
   campana: t('<path d="M6 9a6 6 0 0 1 12 0c0 6 2.500 7 2.500 7h-17S6 15 6 9zM10 20a2.200 2.200 0 0 0 4 0"/>'),
   megafono: t('<path d="M3 10v4h4l10 5V5L7 10zM20.500 9.500a4 4 0 0 1 0 5"/>'),
