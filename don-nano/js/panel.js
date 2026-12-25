@@ -4,8 +4,9 @@ import { hkdf, sha256 } from '../vendor/nostr.js';
 import { datos, guardarEstado, subirMedia, media } from './datos.js';
 import { avisarATodos, telefonos, mismaLlave } from './avisos.js';
 import { VOCES, MAX_SEG, sintetizar, grabar, dictar, puedeDictar, achicarFoto, deArchivo } from './voz.js';
+import { achicarVideo, SEG_VIDEO } from './video.js';
 import { audioPropio, audioProducto } from './audios.js';
-import { img, cargarFotos, MARCA } from './piezas.js';
+import { img, medio, cargarFotos, MARCA } from './piezas.js';
 import { semanas, proximaFeria, nombresDeFerias, DIAS, ORDEN } from './semana.js';
 import { URL_APP } from './config.js';
 import { I } from './iconos.js';
@@ -32,10 +33,10 @@ addEventListener('popstate', e => {
   if (!V || !e.state) return;
   if (rec) { const r = rec; rec = null; clearInterval(r.t); r.g.parar().catch(() => {}); }
   const p = e.state.pag;
-  mostrar({ novedad: B?.voz, editar: B?.nuevo, cambio: B?.sem, enviado: B?.res }[p] == null && ['novedad', 'editar', 'enviado', 'cambio'].includes(p) ? 'inicio' : p);
+  mostrar({ novedad: B?.voz, editar: B?.es, paso2: B?.alta, paso3: B?.alta, paso4: B?.alta, cambio: B?.sem, enviado: B?.res }[p] == null && ['novedad', 'editar', 'enviado', 'cambio', 'paso2', 'paso3', 'paso4'].includes(p) ? 'inicio' : p);
 });
 function pintar() {
-  V.innerHTML = `<div class="panel">${pag === 'inicio' ? '' : '<button class="volver" data-ir="inicio">← Volver al inicio</button>'}${P[pag]()}</div>`;
+  V.innerHTML = `<div class="panel">${pag === 'inicio' ? '' : /^paso[234]/.test(pag) ? '<button class="volver" data-atras>← Atrás</button>' : '<button class="volver" data-ir="inicio">← Volver al inicio</button>'}${P[pag]()}</div>`;
   cargarFotos(V); A[pag]?.();
 }
 async function ocupado(b, txt, f) {
@@ -43,14 +44,13 @@ async function ocupado(b, txt, f) {
   try { return await f(); } catch (e) { console.warn(e); aviso(e.message || 'Algo falló. Intenta de nuevo.', 5000); } finally { if (b.isConnected) { b.disabled = false; b.innerHTML = h; } }
 }
 const foto = r => img(r);
-const nueva = voz => ({ producto: null, nuevo: null, texto: '', voz, cual: VOCES[0][0], audio: null, otros: {} });
+const nueva = voz => ({ producto: null, texto: '', voz, cual: VOCES[0][0], audio: null, otros: {} });
 const op = (p, i, t, s, c = '') => `<button class="op ${c}" data-ir="${p}">${I[i]}<span><b>${t}</b><small>${s}</small></span></button>`;
 
 const P = {
   inicio() {
     const f = proximaFeria();
-    return `<button class="graba" data-grabar><span class="bola">${I.mic}</span><b>Toca y habla</b><small>Cuenta qué llegó. Tu voz les llega a tus clientes.</small></button>
-      <button class="texto" data-escribir>Prefiero escribir y que lo diga la voz de la app</button>
+    return `<h1>Agregar un producto</h1>${tarjetaMedio()}
       <div class="opciones">
       ${op('calendario', 'calendario', 'Mi semana de ferias', f ? `${cuando(f.fecha).replace(/^./, c => c.toUpperCase())}: ${esc(f.feria)}` : 'Todavía no pones tus ferias')}
       ${op('productos', 'catalogo', 'Mis productos', `${datos.estado.productos.length} en el catálogo`)}
@@ -59,28 +59,42 @@ const P = {
       <p class="nota" id="tel">${tel === null ? 'Contando celulares con avisos…' : textoTel()}</p>
       <a class="b hueco" href="${URL_APP}" target="_blank" rel="noopener">Ver la app como cliente</a>`;
   },
+  // Agregar un producto, paso a paso: foto o video, voz, datos y publicar.
+  paso1: () => `<h1>Agregar un producto</h1>${tarjetaMedio()}`,
+  paso2() {
+    const n = B.nuevo;
+    return `${avance(2)}<h1>Cuéntalo con tu voz</h1>${mini(n)}
+      ${n.voz ? `<div class="oye"><b>Así se va a escuchar</b><audio controls id="previa"></audio><button class="b hueco" data-grabar>${I.mic} Grabar de nuevo</button></div><button class="b todo grande" data-ir="paso3">Seguir</button>`
+        : `<button class="graba" data-grabar><span class="bola">${I.mic}</span><b>Toca y habla</b><small>Di qué es y cuánto cuesta</small></button><button class="b hueco" data-ir="paso3">Seguir sin audio</button>`}`;
+  },
+  paso3: () => `${avance(3)}<h1>Precio y datos</h1>${campos(B.nuevo)}<button class="b todo grande" data-a4>Seguir</button>`,
+  paso4() {
+    const n = B.nuevo;
+    return `${avance(4)}<h1>Revisa y publica</h1><div class="oye">${medio({ foto: n.foto, video: n.clip && URL.createObjectURL(n.clip) }, '', 'revisa')}<h2>${esc(n.nombre)}</h2><p><b>${plata(n.precio)}</b>${n.desc ? `<br>${esc(n.desc)}` : ''}</p>
+        ${n.voz ? '<audio controls id="previa"></audio>' : '<p class="nota">Va sin audio grabado. En el catálogo lo lee la voz del celular de cada cliente.</p><button class="b hueco" data-decir-solo>Que lo diga la voz de la app</button><div id="prog"></div>'}</div>
+      <button class="b rojo todo grande" data-publicar-alta="1">${I.megafono} Publicar y avisar</button>
+      <button class="b hueco" data-publicar-alta="">Publicar sin avisar</button><p class="nota">Con aviso, sale en Novedades y suena en los celulares. Sin aviso, solo queda en el catálogo.</p>`;
+  },
   novedad() {
-    const mia = B.voz === 'mia', sin = B.voz === 'sin', p = B.nuevo || datos.estado.productos.find(x => x.id === B.producto);
+    const mia = B.voz === 'mia', sin = B.voz === 'sin', p = datos.estado.productos.find(x => x.id === B.producto);
     const mensaje = `<label class="c"><span>${mia ? 'Texto para acompañar tu voz' : 'Escribe el mensaje'}</span><textarea id="texto" maxlength="600" placeholder="Ej: Llegó la polera de la calavera a $12.990. Hay pocas.">${esc(B.texto)}</textarea></label>
       <div class="fila">${puedeDictar ? `<button class="b chico hueco" data-dictar>${I.mic} Dictar</button>` : ''}${p ? '<button class="b chico hueco" data-sugerir>Escribir por mí</button>' : ''}</div>`;
-    const quien = `<h2>¿De qué es?</h2><div class="elige"><button data-elegir="" aria-pressed="${!B.nuevo && B.producto === ''}"><span class="mas">${I.megafono}</span>Solo un mensaje</button>
-        <button data-nuevo aria-pressed="${!!B.nuevo}"><span class="mas">+</span>Producto nuevo</button>
-        ${datos.estado.productos.map(x => `<button data-elegir="${esc(x.id)}" aria-pressed="${!B.nuevo && B.producto === x.id}">${foto(x.foto)}${esc(x.nombre)}</button>`).join('')}</div>${B.nuevo ? ficha(B.nuevo) : ''}`;
+    const quien = mini(p);
     const oye = B.audio ? `<div class="oye"><b>Así se va a escuchar</b><audio controls id="previa"></audio>${mia ? '<button class="b hueco" data-grabar>Grabar de nuevo</button>' : ''}</div>` : '';
     const publica = `<button class="b rojo todo" data-publicar style="min-height:66px;font-size:20px">${I.megafono} Publicar y avisar</button>`;
     const modo = `<div class="seg" role="group" aria-label="Cómo avisar">${[['mia', 'Mi voz'], ['app', 'Voz de la app'], ['sin', 'Sin audio']].map(([k, t]) => `<button data-voz="${k}" aria-pressed="${B.voz === k}">${t}</button>`).join('')}</div>`;
-    const titulo = `<h1>Avisar una novedad</h1>${modo}`;
-    if (sin) return `${titulo}${quien}<h2>Mensaje (opcional)</h2>${mensaje}${publica}`;
-    return mia ? `${titulo}${oye || `<button class="graba" data-grabar><span class="bola">${I.mic}</span><b>Toca y habla</b><small>Máximo ${MAX_SEG} segundos</small></button>`}${quien}
+    const titulo = `<h1>Avisar una novedad</h1>${quien}${modo}`;
+    if (sin) return `${titulo}<h2>Mensaje (opcional)</h2>${mensaje}${publica}`;
+    return mia ? `${titulo}${oye || `<button class="graba" data-grabar><span class="bola">${I.mic}</span><b>Toca y habla</b><small>Máximo ${MAX_SEG} segundos</small></button>`}
         <details class="mas" ${B.mas ? 'open' : ''}><summary>Agregar un texto</summary><div>${mensaje}</div></details>${publica}`
-      : `${titulo}${quien}<h2>¿Qué quieres decir?</h2>${mensaje}
+      : `${titulo}<h2>¿Qué quieres decir?</h2>${mensaje}
         <label class="c"><span>Elige la voz</span><select id="cual">${VOCES.map(([k, t]) => `<option value="${k}" ${k === B.cual ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
         <button class="b hueco" data-crear>${B.audio ? 'Volver a crear el audio' : 'Escuchar cómo queda'}</button><div id="prog"></div>${oye}
         <p class="nota">La primera vez baja la voz a este celular (97 MB). Hazlo con wifi.</p>${publica}`;
   },
   enviado() {
     const r = B?.res || {};
-    return `<h1>¡Publicado!</h1><p class="${r.ok ? '' : 'ojo'}">${r.error ? 'La novedad ya se ve en la app, pero los avisos no salieron. ' + esc(r.error) : r.total ? `El aviso salió a ${r.ok} de ${r.total} ${r.total === 1 ? 'celular' : 'celulares'}.` : 'La novedad ya se ve en la app. Todavía no hay celulares con avisos activados, así que no le sonó a nadie. En cada celular hay que abrir la app de clientes y tocar “Activar avisos con sonido”.'}</p>
+    return `<h1>¡Publicado!</h1><p class="${r.ok || r.callado ? '' : 'ojo'}">${r.callado ? 'El producto ya está en el catálogo. No se mandó aviso.' : r.error ? 'La novedad ya se ve en la app, pero los avisos no salieron. ' + esc(r.error) : r.total ? `El aviso salió a ${r.ok} de ${r.total} ${r.total === 1 ? 'celular' : 'celulares'}.` : 'La novedad ya se ve en la app. Todavía no hay celulares con avisos activados, así que no le sonó a nadie. En cada celular hay que abrir la app de clientes y tocar “Activar avisos con sonido”.'}</p>
       <button class="b" data-ir="inicio">Listo</button><a class="b hueco" href="${URL_APP}" target="_blank" rel="noopener">Ver cómo quedó</a>`;
   },
   calendario() {
@@ -97,11 +111,11 @@ const P = {
       <button class="b todo" data-guardar-sem>Guardar cambio</button>${B.i ? '<button class="b hueco" data-quitar-sem>Quitar este cambio</button>' : ''}`;
   },
   productos() {
-    return `<h1>Mis productos</h1><button class="b" data-editar="">Agregar producto</button>${['poleras', 'cocina'].map(c => `<section><h2>${c === 'poleras' ? 'Poleras' : 'Cocina'}</h2><ul class="lista prods">${datos.estado.productos.filter(p => p.cat === c).map(p =>
+    return `<h1>Mis productos</h1><button class="b" data-ir="paso1">Agregar producto</button>${['poleras', 'cocina'].map(c => `<section><h2>${c === 'poleras' ? 'Poleras' : 'Cocina'}</h2><ul class="lista prods">${datos.estado.productos.filter(p => p.cat === c).map(p =>
       `<li>${foto(p.foto).replace('<img', '<img class="mini"')}<span class="crece"><b>${esc(p.nombre)}</b>${plata(p.precio)}${p.agotado ? ', agotado' : ''}</span><span class="acc"><button class="b chico hueco" data-oir-prod="${esc(p.id)}" aria-pressed="false" aria-label="Escuchar el audio de ${esc(p.nombre)}">${I.parlante}</button><button class="b chico rojo" data-avisar="${esc(p.id)}">Avisar</button><button class="b chico hueco" data-editar="${esc(p.id)}">Editar</button></span></li>`).join('')}</ul></section>`).join('')}`;
   },
   editar() {
-    return `<h1>${B.es ? 'Editar producto' : 'Producto nuevo'}</h1>${ficha(B.nuevo)}
+    return `<h1>Editar producto</h1>${ficha(B.nuevo)}
       ${cajaAudio(B.nuevo)}
       ${B.es ? `<label style="display:flex;gap:12px;align-items:center;font-weight:700;min-height:48px"><input type="checkbox" id="agotado" style="width:26px;height:26px" ${B.nuevo.agotado ? 'checked' : ''}>Agotado</label>` : ''}
       <section class="oye"><h2>¿Lo lanzas como novedad?</h2><p>Se guarda y les llega el aviso a tus clientes.</p>
@@ -118,10 +132,17 @@ const P = {
       <button class="b todo" data-guardar-datos>Guardar</button><button class="b hueco" data-salir>Quitar mi puesto de este celular</button><p class="nota">¿Cambiaste de celular? Abre en el nuevo el mismo enlace privado.</p>`;
   },
 };
-const ficha = n => `<div class="panel" style="padding:0;gap:14px"><label class="b hueco" style="min-height:${n.foto ? 0 : 120}px;padding:${n.foto ? '6px' : '20px'}">${n.foto ? foto(n.foto).replace('<img', '<img style="width:100%;border-radius:8px;aspect-ratio:4/3;object-fit:cover"') : 'Sacar o elegir foto'}<input type="file" accept="image/*" id="foto" hidden></label>
-  <label class="c"><span>Nombre</span><input id="nombre" maxlength="60" value="${esc(n.nombre)}"></label>
-  <div class="dos"><label class="c"><span>Precio</span><input id="precio" inputmode="numeric" placeholder="$" value="${n.precio ? plata(n.precio) : ''}"></label><label class="c"><span>Pestaña</span><select id="cat"><option value="poleras" ${n.cat === 'poleras' ? 'selected' : ''}>Poleras</option><option value="cocina" ${n.cat === 'cocina' ? 'selected' : ''}>Cocina</option></select></label></div>
-  <label class="c"><span>Descripción (opcional)</span><input id="desc" maxlength="160" value="${esc(n.desc)}"></label></div>`;
+const mini = p => `<div class="mini-prod">${foto(p.foto)}<span>${p.nombre ? `<b>${esc(p.nombre)}</b>${plata(p.precio)}` : `<b>${p.clip ? 'Video listo' : 'Foto lista'}</b>`}</span></div>`;
+const avance = k => `<p class="avance" aria-label="Paso ${k} de 4">${[1, 2, 3, 4].map(i => `<i class="${i <= k ? 'ya' : ''}"></i>`).join('')}<span>Paso ${k} de 4</span></p>`;
+const elegir = (id, txt, icono, tipo, camara = '') => `<label class="b ${id === 'galeria' ? 'hueco' : 'grande'}">${icono} ${txt}<input type="file" accept="${tipo}" ${camara && 'capture="environment"'} data-medio hidden></label>`;
+const tarjetaMedio = () => `<div class="oye inicio-alta">${avance(1)}<p><b>Parte con una foto o un video.</b> Después grabas tu voz, pones el precio y publicas.</p>
+  ${elegir('foto', 'Sacar foto', I.camara, 'image/*', 1)}${elegir('video', 'Grabar video', I.video, 'video/*', 1)}${elegir('galeria', 'Elegir de la galería', I.galeria, 'image/*,video/*')}
+  <div id="carga"></div><p class="nota">Del video se usan los primeros ${SEG_VIDEO} segundos, sin su sonido.</p></div>`;
+const campos = n => `<label class="c"><span>Precio</span><input id="precio" class="precio-g" inputmode="numeric" placeholder="$" value="${n.precio ? plata(n.precio) : ''}"></label>
+  <label class="c"><span>Nombre</span><input id="nombre" maxlength="60" placeholder="Ej: Polera calavera" value="${esc(n.nombre)}"></label>
+  <label class="c"><span>¿Dónde va?</span><select id="cat"><option value="poleras" ${n.cat === 'poleras' ? 'selected' : ''}>Poleras</option><option value="cocina" ${n.cat === 'cocina' ? 'selected' : ''}>Cocina</option></select></label>
+  <label class="c"><span>Descripción (opcional)</span><input id="desc" maxlength="160" placeholder="Ej: Tallas S a XL" value="${esc(n.desc)}"></label>`;
+const ficha = n => `<div class="panel" style="padding:0;gap:14px">${medio({ foto: n.foto, video: n.clip ? URL.createObjectURL(n.clip) : n.video }, '', 'revisa')}<label class="b hueco">${I.galeria} Cambiar foto o video<input type="file" accept="image/*,video/*" data-medio hidden></label><div id="carga"></div>${campos(n)}</div>`;
 function filasSemana() {
   const s = B.sem, un = s.de && s.de === s.a, n = [...new Set([...nombresDeFerias(), ...s.dias.filter(Boolean)])];
   return `<div class="filas">${ORDEN.filter(i => !un || i === diaSemana(s.de)).map(i => `<label class="fila-dia"><span>${DIAS[i]}</span>${B.otra === i ? `<input data-otra="${i}" maxlength="40" placeholder="Nombre de la feria">`
@@ -152,8 +173,9 @@ const textoTel = () => tel === 0 ? 'Todavía no hay celulares con avisos activad
 
 /* ---------- lo que pasa después de pintar cada pantalla ---------- */
 const A = {
-  inicio() { B = null; telefonos(llaves().publicar).then(l => { tel = l.length; const e = $('#tel'); if (e) e.textContent = textoTel(); }).catch(() => {}); },
-  novedad() { const a = $('#previa'); if (a) a.src = URL.createObjectURL(B.audio); const m = $('details.mas'); if (m) m.ontoggle = () => { B.mas = m.open; }; $('#texto').oninput = e => { B.texto = e.target.value; if (B.voz !== 'app') B.otros.app = null; else if (B.audio) { B.audio = null; $('.oye')?.remove(); } }; const c = $('#cual'); if (c) c.onchange = () => { B.cual = +c.value; B.audio = null; pintar(); }; enlazar(); },
+  paso1: enlazar, paso2: previaNueva, paso3: previaNueva, paso4: previaNueva,
+  inicio() { B = null; enlazar(); telefonos(llaves().publicar).then(l => { tel = l.length; const e = $('#tel'); if (e) e.textContent = textoTel(); }).catch(() => {}); },
+  novedad() { const a = $('#previa'); if (a) a.src = URL.createObjectURL(B.audio); const m = $('details.mas'); if (m) m.ontoggle = () => { B.mas = m.open; }; $('#texto').oninput = e => { B.texto = e.target.value; if (B.voz !== 'app') B.otros.app = null; else if (B.audio) { B.audio = null; $('.oye')?.remove(); } }; const c = $('#cual'); if (c) c.onchange = () => { B.cual = +c.value; B.audio = null; pintar(); }; },
   editar() {
     enlazar(); const n = B.nuevo, a = $('#previa'), r = !n.voz && audioProducto(n);
     if (n.voz) a.src = URL.createObjectURL(n.voz); else if (a) media(r).then(u => { a.src = u; }).catch(() => aviso('No se pudo bajar el audio'));
@@ -164,13 +186,36 @@ const A = {
   cartel: dibujarCartel,
 };
 function enlazar() {
-  const n = B.nuevo; if (!n) return;
+  V.querySelectorAll('[data-medio]').forEach(e => { e.onchange = () => { if (e.files[0]) recibirMedio(e.files[0]); }; });
+  const n = B?.nuevo; if (!n || !$('#nombre')) return;
   $('#nombre').oninput = e => { n.nombre = e.target.value; }; $('#desc').oninput = e => { n.desc = e.target.value; }; $('#cat').onchange = e => { n.cat = e.target.value; };
   $('#precio').oninput = e => { n.precio = +e.target.value.replace(/\D/g, ''); }; $('#precio').onblur = e => { e.target.value = n.precio ? plata(n.precio) : ''; };
-  $('#foto').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { n.blob = await achicarFoto(f); n.foto = URL.createObjectURL(n.blob); pintar(); } catch { aviso('No pude leer esa foto. Prueba con otra.'); } };
+}
+function previaNueva() { enlazar(); const a = $('#previa'); if (a && B.nuevo.voz) a.src = URL.createObjectURL(B.nuevo.voz); }
+// Foto o video recién sacado. En "editar" reemplaza al que había; si no, empieza un producto nuevo.
+let recibiendo = false;
+async function recibirMedio(f) {
+  if (recibiendo) return; recibiendo = true;
+  const edita = pag === 'editar' && B?.nuevo, n = edita || vacio(), en = pag, caja = $('#carga');
+  try {
+    let clip = null, portada;
+    if (f.type.startsWith('video/')) {
+      caja.innerHTML = '<progress max="1" value="0"></progress><p class="nota">Preparando el video. No salgas de esta pantalla.</p>';
+      ({ clip, portada } = await achicarVideo(f, v => { const e = $('progress', caja); if (e) e.value = v; }));
+    } else try { portada = await achicarFoto(f); } catch { throw new Error('No pude leer esa foto. Prueba con otra.'); }
+    if (pag !== en) return;
+    n.blob = portada; n.foto = URL.createObjectURL(portada); n.clip = clip; delete n.video;
+    if (edita) mismoLugar(); else { B = { alta: true, nuevo: n }; ir('paso2'); }
+  } catch (e) { console.warn(e); caja.innerHTML = ''; aviso(e.message, 5000); } finally { recibiendo = false; }
 }
 function revisar(n) { if (!n.nombre.trim()) throw new Error('Ponle un nombre al producto'); if (!n.precio) throw new Error('Falta el precio'); }
-async function listoProducto(n) { const { blob, voz, ...p } = n; if (blob) p.foto = await subirMedia(llaves().publicar, blob); if (voz) p.audio = await subirMedia(llaves().publicar, voz); p.nombre = p.nombre.trim(); return p; }
+async function listoProducto(n, dice = () => {}) {
+  const { blob, clip, voz, ...p } = n, sk = llaves().publicar;
+  if (blob) p.foto = await subirMedia(sk, blob);
+  if (voz) p.audio = await subirMedia(sk, voz);
+  if (clip) p.video = await subirMedia(sk, clip, v => dice(`Subiendo el video ${Math.round(v * 100)}%`));
+  p.nombre = p.nombre.trim(); return p;
+}
 
 /* ---------- escuchar desde la lista ---------- */
 const parlante = new Audio();
@@ -188,19 +233,22 @@ async function terminarGrabacion() {
   const r = rec; rec = null; clearInterval(r.t);
   let a = null; try { a = await r.g.parar(); } catch (e) { aviso(e.message); }
   if (pag === 'novedad' && B) { B.audio = a; return pintar(); }
-  if (pag === 'editar' && B?.nuevo) { if (a) B.nuevo.voz = a; return mismoLugar(); }
-  if (!a) return pintar();
-  B = nueva('mia'); B.audio = a; ir('novedad');
+  if (['editar', 'paso2'].includes(pag) && B?.nuevo) { if (a) B.nuevo.voz = a; return mismoLugar(); }
 }
 document.addEventListener('click', async ev => {
   let b = ev.target.closest('.panel button'); if (!b || !V?.contains(b)) return; const d = b.dataset;
   if (d.ir) { if (rec) await terminarGrabacion(); return ir(d.ir); }
-  if ('escribir' in d) { B = nueva('app'); return ir('novedad'); }
   if (d.avisar) { B = nueva('mia'); B.producto = d.avisar; return ir('novedad'); }
-  if ('nuevo' in d) { B.nuevo = vacio(); B.producto = ''; return pintar(); }
-  if (d.elegir !== undefined) { B.producto = d.elegir; B.nuevo = null; const s = $('.elige').scrollLeft; pintar(); $('.elige').scrollLeft = s; return; }
+  if ('atras' in d) return history.back();
+  if ('a4' in d) { try { revisar(B.nuevo); } catch (e) { return aviso(e.message); } return ir('paso4'); }
+  if ('decirSolo' in d) return ocupado(b, 'Creando…', async () => { const x = B; x.nuevo.voz = await decir(guion(x.nuevo), VOCES[0][0]); if (B === x && pag === 'paso4') mismoLugar(); });
+  if ('publicarAlta' in d) return ocupado(b, 'Publicando…', async () => {
+    const x = B, p = await listoProducto(x.nuevo, t => { if (b.isConnected) b.textContent = t; }), e = copia(); e.productos.unshift(p);
+    if (d.publicarAlta) return lanzar(e, p, p.audio ? '' : `Llegó a mi puesto: ${p.nombre}, a ${plata(p.precio)}.${p.desc ? ' ' + p.desc : ''}`, p.audio || null);
+    await guardar(e); B = { res: { callado: true } }; ir('enviado');
+  });
   if ('sugerir' in d) {
-    const p = B.nuevo || datos.estado.productos.find(x => x.id === B.producto); if (!p.nombre || !p.precio) return aviso('Primero pon el nombre y el precio');
+    const p = datos.estado.productos.find(x => x.id === B.producto);
     const f = proximaFeria(), q = f && cuando(f.fecha); B.texto = `¡Hola! Aquí Don Nano. Llegó ${p.nombre.replace(/^./, c => c.toLowerCase())}, a ${plata(p.precio)}. ${f ? `Nos vemos ${q === 'hoy' || q === 'mañana' ? q : 'el ' + q} en la feria de ${f.feria}.` : 'Te espero en la feria.'}`; B.audio = B.voz === 'app' ? null : B.audio; return pintar();
   }
   if ('dictar' in d) {
@@ -234,10 +282,10 @@ document.addEventListener('click', async ev => {
     await guardar(e); B = null; aviso(cambio ? 'Cambio guardado' : 'Semana guardada'); ir('inicio');
   });
   if ('quitarSem' in d) return ocupado(b, 'Quitando…', async () => { const e = copia(); e.semanas.splice(B.i, 1); await guardar(e); B = null; aviso('Cambio quitado'); ir('inicio'); });
-  if (d.editar !== undefined) { const p = datos.estado.productos.find(x => x.id === d.editar); B = { es: !!p, nuevo: p ? { ...p } : vacio() }; return ir('editar'); }
+  if (d.editar !== undefined) { const p = datos.estado.productos.find(x => x.id === d.editar); if (!p) return; B = { es: true, nuevo: { ...p } }; return ir('editar'); }
   if ('guardarProd' in d) return ocupado(b, 'Guardando…', async () => {
     if (rec) await terminarGrabacion();
-    revisar(B.nuevo); const voz = B.nuevo.voz; if (B.es) B.nuevo.agotado = $('#agotado').checked || undefined; const p = await listoProducto(B.nuevo), e = copia(), i = e.productos.findIndex(x => x.id === p.id);
+    revisar(B.nuevo); const voz = B.nuevo.voz; if (B.es) B.nuevo.agotado = $('#agotado').checked || undefined; const p = await listoProducto(B.nuevo, t => { if (b.isConnected) b.textContent = t; }), e = copia(), i = e.productos.findIndex(x => x.id === p.id);
     if (i < 0) e.productos.unshift(p); else e.productos[i] = p; 
     if (d.guardarProd === 'audio' && voz) { b.textContent = 'Avisando…'; return lanzar(e, e.productos.find(x => x.id === p.id), '', p.audio); }
     if (d.guardarProd === 'sin') { b.textContent = 'Avisando…'; return lanzar(e, e.productos.find(x => x.id === p.id), `Llegó a mi puesto: ${p.nombre}, a ${plata(p.precio)}.${p.desc ? ' ' + p.desc : ''}`, null); }
@@ -264,14 +312,10 @@ async function crearVoz() {
   if (pag === 'novedad' && B === b) pintar();
 }
 async function publicar(b) {
-  if (!B.nuevo && B.producto === null) throw new Error('Elige de qué producto es, o toca “Solo un mensaje”');
-  if (B.nuevo) revisar(B.nuevo);
   if (B.voz === 'app' && !B.texto.trim()) throw new Error('Escribe o dicta el mensaje');
   if (rec) await terminarGrabacion();
-  if (B.voz === 'sin' && !B.nuevo && !B.producto && !B.texto.trim()) throw new Error('Escribe el mensaje');
   if (!B.audio && B.voz !== 'sin') { if (B.voz === 'mia') throw new Error('Falta grabar tu voz. Si no quieres audio, toca “Sin audio”'); await crearVoz(); b = $('[data-publicar]'); if (b) { b.disabled = true; b.textContent = 'Publicando…'; } }
-  const e = copia(); let p;
-  if (B.nuevo) { p = await listoProducto(B.nuevo); e.productos.unshift(p); } else if (B.producto) { p = e.productos.find(x => x.id === B.producto); }
+  const e = copia(), p = e.productos.find(x => x.id === B.producto);
   await lanzar(e, p, B.texto.trim(), B.voz === 'sin' ? null : B.audio);
 }
 // Publica la novedad (con o sin audio) y manda el aviso a los celulares.

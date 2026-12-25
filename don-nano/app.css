@@ -29,7 +29,7 @@ main{max-width:620px;margin:0 auto;padding:0 18px;outline:0}
 .b.negro{background:var(--negro);color:var(--hueso)}.b.hueco{background:none;color:inherit;box-shadow:inset 0 0 0 2px currentColor}
 .b.rojo{background:var(--rojo);color:#fff3d9}.b.todo{width:100%}
 .b svg{width:20px;height:20px;flex:none}
-[data-pagina=poleras] main .b:not(.hueco,.rojo){background:var(--negro);color:var(--hueso)}
+[data-pagina=poleras] :is(main,dialog) .b:not(.hueco,.rojo){background:var(--negro);color:var(--hueso)}
 #menu{position:fixed;inset:auto 0 0;z-index:6;background:var(--negro);color:#a89a7e;display:flex;justify-content:center;padding:6px 6px calc(6px + env(safe-area-inset-bottom));border-top:1px solid #ffffff1c}
 #menu a{flex:1;max-width:150px;display:grid;justify-items:center;gap:3px;padding:7px 2px;text-decoration:none;font-size:13px;font-weight:650;border-radius:10px;position:relative}
 #menu svg{width:25px;height:25px}#menu [aria-current]{color:var(--mostaza)}
@@ -51,6 +51,9 @@ main{max-width:620px;margin:0 auto;padding:0 18px;outline:0}
 .cassette .foto img{width:100%;height:100%;object-fit:cover;object-position:50% 30%}
 .cassette::before{content:"";display:block;padding-top:76%}
 .solo-foto{border-radius:18px;overflow:hidden;aspect-ratio:4/3;background:var(--mostaza)}.solo-foto img{width:100%;height:100%;object-fit:cover;object-position:50% 30%}
+.medio{display:block;position:relative;overflow:hidden}.medio img{width:100%;height:100%;object-fit:cover}.medio video{position:absolute;opacity:0;transition:opacity .3s;inset:0;width:100%;height:100%;object-fit:cover}
+.medio video.va{opacity:1}
+.cassette .foto .medio,.solo-foto .medio{width:100%;height:100%}
 .ventana{position:absolute;left:14%;right:14%;top:52%;height:25%;border-radius:99px;background:var(--negro);border:4px solid var(--hueso);display:flex;align-items:center;justify-content:space-between;padding:0 4%;gap:10px;color:var(--hueso)}
 .rueda{height:74%;aspect-ratio:1;border-radius:50%;background:repeating-conic-gradient(var(--negro) 0 14deg,transparent 0 60deg),radial-gradient(circle,var(--rojo) 0 24%,var(--hueso) 25%);flex:none}
 .suena .rueda{animation:gira 2.4s linear infinite}@keyframes gira{to{transform:rotate(360deg)}}
@@ -70,6 +73,8 @@ main{max-width:620px;margin:0 auto;padding:0 18px;outline:0}
 .pestanas [aria-selected=true]{background:var(--negro);color:var(--hueso)}
 .rejilla{display:grid;grid-template-columns:1fr 1fr;gap:22px 14px;padding:10px 0 24px}
 .prod{position:relative;min-width:0}.prod .ver{width:100%;text-align:left;padding:0;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.con-video{position:absolute;right:8px;bottom:8px;background:var(--negro);color:var(--hueso);border-radius:7px;width:34px;height:34px;display:grid;place-items:center}.con-video svg{width:16px;height:16px}
+.prod .f{position:relative}
 .parlante{position:absolute;top:6px;right:6px;width:48px;height:48px;border-radius:50%;background:var(--negro);color:var(--hueso);display:grid;place-items:center;padding:0}.parlante svg{width:25px;height:25px}
 .parlante.suena{background:var(--rojo);color:#fff3d9}
 .prod .f{width:100%;aspect-ratio:1;border-radius:12px;overflow:hidden;background:var(--tarjeta)}

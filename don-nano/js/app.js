@@ -4,7 +4,7 @@ import { datos, iniciar, alCambiar, media } from './datos.js';
 import { hayAvisos, avisosActivos, activarAvisos, apagarAvisos, repararAvisos, avisoLocal } from './avisos.js';
 import { feriaDe, proximos, proximaFeria, cambiosPorVenir, DIAS, ORDEN } from './semana.js';
 import { URL_APP, URL_PUESTO } from './config.js';
-import { img, cargarFotos, abrirHoja as abrir } from './piezas.js';
+import { img, medio, cargarFotos, abrirHoja as abrir } from './piezas.js';
 import { instalada, esIOS, comoInstalar, prepararInstalar } from './instalar.js';
 import { I } from './iconos.js';
 import { audioProducto } from './audios.js';
@@ -78,9 +78,9 @@ function feria() {
 function novedad(n, i) {
   const p = producto(n.producto), T = i ? 'h2' : 'h1';
   return `<article class="nov" id="n-${esc(n.id)}"><p class="cuando">${i ? '' : 'Lo último, '}${hace(n.ts)}</p><${T}>${esc(n.titulo)}</${T}>
-    ${n.audio ? `<button class="cassette" data-oir="${esc(n.id)}" aria-label="Escuchar: ${esc(n.titulo)}"><span class="foto">${img(n.foto || p?.foto)}</span>
+    ${n.audio ? `<button class="cassette" data-oir="${esc(n.id)}" aria-label="Escuchar: ${esc(n.titulo)}"><span class="foto">${medio(p)}</span>
       <span class="ventana"><i class="rueda"></i><span class="cinta"><i></i></span><i class="rueda"></i></span>
-      <span class="pie-c"><span class="accion"></span><span class="tiempo"></span></span></button>` : `<div class="solo-foto">${img(n.foto || p?.foto)}</div>`}
+      <span class="pie-c"><span class="accion"></span><span class="tiempo"></span></span></button>` : `<div class="solo-foto">${medio(p)}</div>`}
     <div class="cuerpo"><p>${esc(n.texto || (n.audio ? 'Toca el cassette y escucha a Don Nano.' : p?.desc || ''))}</p>${p ? `<span class="precio">${plata(p.precio)}</span>` : ''}</div>
     ${p ? `<div class="botones"><button class="b chico hueco" data-prod="${esc(p.id)}">Ver producto</button></div>` : ''}</article>`;
 }
@@ -98,7 +98,7 @@ const paginas = {
     const l = datos.estado.productos.filter(p => p.cat === cat);
     return `<div class="pestanas" role="tablist">${[['poleras', 'Poleras'], ['cocina', 'Cocina']].map(([k, t]) => `<button role="tab" data-cat="${k}" aria-selected="${cat === k}">${t}</button>`).join('')}</div>
       <h1 class="seccion">${cat === 'poleras' ? 'Rock en negro' : 'Para tu cocina'}</h1>
-      <div class="rejilla">${l.map(p => `<div class="prod ${p.agotado ? 'agotado' : ''}"><button class="ver" data-prod="${esc(p.id)}"><span class="f">${img(p.foto)}</span>${p.agotado || p.nuevo ? `<span class="sello">${p.agotado ? 'Agotado' : 'Nuevo'}</span>` : ''}
+      <div class="rejilla">${l.map(p => `<div class="prod ${p.agotado ? 'agotado' : ''}"><button class="ver" data-prod="${esc(p.id)}"><span class="f">${img(p.foto)}${p.video ? `<span class="con-video" title="Tiene video">${I.play}</span>` : ''}</span>${p.agotado || p.nuevo ? `<span class="sello">${p.agotado ? 'Agotado' : 'Nuevo'}</span>` : ''}
         <span class="precio">${plata(p.precio)}</span><span class="nom">${esc(p.nombre)}</span></button><button class="parlante" data-oir="p:${esc(p.id)}" aria-label="Escuchar a Don Nano: ${esc(p.nombre)}">${I.parlante}</button></div>`).join('') || '<p>Todavía no hay productos aquí.</p>'}</div>`;
   },
   calendario() {
@@ -127,7 +127,7 @@ const abrirHoja = html => { abrir(html); pintarAudio(); };
 function verProducto(i) {
   const p = producto(i); if (!p) return;
   const t = wa();
-  abrirHoja(`${img(p.foto, p.nombre, 'grande')}<div><span class="precio">${plata(p.precio)}</span></div><h2>${esc(p.nombre)}</h2><p>${esc(p.desc)}</p>
+  abrirHoja(`${medio(p, p.nombre, 'grande')}<div><span class="precio">${plata(p.precio)}</span></div><h2>${esc(p.nombre)}</h2><p>${esc(p.desc)}</p>
     ${p.agotado ? '<p><b>Agotado por ahora.</b> Activa los avisos y te contamos cuando vuelva.</p>' : ''}
     <button class="b" data-oir="p:${esc(p.id)}"><span class="accion" style="display:flex;gap:9px;align-items:center"></span></button>
     <div class="fila">${t && !p.agotado ? `<a class="b" target="_blank" rel="noopener" href="https://wa.me/${t}?text=${encodeURIComponent(`Hola Don Nano, me interesa: ${p.nombre} (${plata(p.precio)}). ¿Me lo guardas para la feria?`)}">Pedir por WhatsApp</a>` : ''}

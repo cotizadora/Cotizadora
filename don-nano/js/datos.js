@@ -121,13 +121,18 @@ export async function guardarEstado(sk, estado) {
 /* ---------- fotos y audios ---------- */
 // Una referencia es una ruta normal ('img/x.webp') o 'm:<id>:<trozos>:<tipo>' si la subió Don Nano.
 const urls = new Map();
-export async function subirMedia(sk, blob) {
+export async function subirMedia(sk, blob, progreso = () => {}) {
   const b = a64(await blob.arrayBuffer()), mid = id(), n = Math.ceil(b.length / TROZO), ref = `m:${mid}:${n}:${blob.type.split(';')[0]}`;
-  for (let i = 0; i < n; i++) {
-    const ok = await publicar(firmar(sk, `donnano/m/${mid}/${i}`, b.slice(i * TROZO, (i + 1) * TROZO)));
-    if (!ok) throw new Error('Se cortó la subida. Revisa tu conexión e intenta de nuevo.');
-    if (i) await espera(150);
-  }
+  let sig = 0, hechos = 0;
+  const fila = async () => {
+    while (sig < n) {
+      const i = sig++, ev = firmar(sk, `donnano/m/${mid}/${i}`, b.slice(i * TROZO, (i + 1) * TROZO));
+      let ok = 0; for (let k = 0; k < 3 && !ok; k++) { if (k) await espera(1500 * k); ok = await publicar(ev); }
+      if (!ok) throw new Error('Se cortó la subida. Revisa tu conexión e intenta de nuevo.');
+      progreso(++hechos / n); await espera(150);
+    }
+  };
+  await Promise.all([fila(), fila()]);
   await (await caches.open('dn-media')).put(rutaMedia(mid), new Response(blob));
   urls.set(ref, Promise.resolve(URL.createObjectURL(blob)));
   return ref;
@@ -136,7 +141,7 @@ const rutaMedia = mid => RAIZ + 'media/' + mid;
 
 export function media(ref) {
   if (!ref) return Promise.resolve('');
-  if (!ref.startsWith('m:')) return Promise.resolve(RAIZ + ref);
+  if (!ref.startsWith('m:')) return Promise.resolve(ref.startsWith('blob:') ? ref : RAIZ + ref);
   if (!urls.has(ref)) { const p = bajar(ref); urls.set(ref, p); p.catch(() => urls.delete(ref)); }
   return urls.get(ref);
 }
@@ -146,7 +151,7 @@ async function bajar(ref) {
   if (r) return URL.createObjectURL(await r.blob());
   const partes = new Array(+n);
   await new Promise((res, rej) => {
-    const t = setTimeout(() => { salir(); rej(new Error('No se pudo bajar')); }, 25000);
+    const t = setTimeout(() => { salir(); rej(new Error('No se pudo bajar')); }, 25000 + n * 1000);
     const salir = escuchar([{ kinds: [TIPO], authors: [DUENO], '#d': partes.fill(null).map((_, i) => `donnano/m/${mid}/${i}`) }], e => {
       const i = +e.tags.find(x => x[0] === 'd')?.[1].split('/').pop();
       if (!(i < partes.length) || partes[i] || e.pubkey !== DUENO || !verifyEvent(e)) return;

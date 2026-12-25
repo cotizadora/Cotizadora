@@ -1,4 +1,4 @@
-const V = 'dn-app-4';
+const V = 'dn-app-5';
 const APP = ['./', 'app.css', 'semilla.json', 'manifest.webmanifest', 'js/app.js', 'js/config.js', 'js/iconos.js', 'js/voces-ejemplo.js', 'js/audios.js', 'js/piezas.js', 'js/instalar.js', 'js/util.js', 'js/datos.js', 'js/semana.js', 'js/avisos.js', 'vendor/nostr.js', 'fonts/bowlby.woff2', 'fonts/hanken.woff2', 'icons/icon-192.png', 'audio/cancion.mp3', 'img/marca.webp'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(APP.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil((async () => {
