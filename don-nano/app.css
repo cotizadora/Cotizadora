@@ -5,6 +5,8 @@
   --titulo:Bowlby,"Arial Black",sans-serif;--texto:Hanken,system-ui,sans-serif;color-scheme:dark}
 [data-pagina=poleras]{--fondo:var(--mostaza);--tinta:#1a1512;--suave:#4f3a12;--tarjeta:#edbe69;--linea:#0000002b;color-scheme:light}
 [data-pagina=cocina]{--fondo:var(--menta);--tinta:#10211e;--suave:#2d5049;--tarjeta:#c2e8db;--linea:#0000002b;color-scheme:light}
+[data-pagina=otra]{--fondo:#ecd9b4;--tinta:#1a1512;--suave:#5b4a2c;--tarjeta:#f6ead0;--linea:#0000002b;color-scheme:light}
+[data-pagina=otra] :is(main,dialog) .b:not(.hueco,.rojo){background:var(--negro);color:var(--hueso)}
 [data-pagina=calendario]{--fondo:var(--rojo);--tinta:#fff3d9;--suave:#ffd9bd;--tarjeta:#a42e21;--linea:#ffffff38}
 *{box-sizing:border-box;margin:0}
 [hidden]{display:none!important}
@@ -71,6 +73,8 @@ main{max-width:620px;margin:0 auto;padding:0 18px;outline:0}
 .pestanas{display:flex;margin:18px 0 6px;background:#00000018;border-radius:14px;padding:5px}
 .pestanas button{flex:1;min-height:50px;border-radius:10px;font:400 18px/1 var(--titulo)}
 .pestanas [aria-selected=true]{background:var(--negro);color:var(--hueso)}
+.otras{display:flex;gap:8px;overflow-x:auto;margin:8px -18px 0;padding:3px 18px 6px;scrollbar-width:none}.otras button{flex:none;min-height:46px;padding:0 17px;border-radius:99px;font-weight:700;box-shadow:inset 0 0 0 2px currentColor}.otras [aria-selected=true]{background:var(--negro);color:var(--hueso);box-shadow:none}
+#reinstalar{display:block;margin:0 auto;padding:18px;color:var(--suave)}
 .rejilla{display:grid;grid-template-columns:1fr 1fr;gap:22px 14px;padding:10px 0 24px}
 .prod{position:relative;min-width:0}.prod .ver{width:100%;text-align:left;padding:0;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 .con-video{position:absolute;right:8px;bottom:8px;background:var(--negro);color:var(--hueso);border-radius:7px;width:34px;height:34px;display:grid;place-items:center}.con-video svg{width:16px;height:16px}

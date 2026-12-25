@@ -7,10 +7,11 @@ import { URL_APP, URL_PUESTO } from './config.js';
 import { img, medio, cargarFotos, abrirHoja as abrir } from './piezas.js';
 import { instalada, esIOS, comoInstalar, prepararInstalar } from './instalar.js';
 import { I } from './iconos.js';
+import { FIJAS, extras, cuantos, nombreSeccion } from './secciones.js';
 import { audioProducto } from './audios.js';
 
 const vista = $('#vista'), hoja = $('#hoja'), par = new URLSearchParams(location.search);
-let cat = localStorage.getItem('dn-cat') === 'cocina' ? 'cocina' : 'poleras', avisosOn = false;
+let cat = localStorage.getItem('dn-cat') || 'poleras', avisosOn = false;
 
 // Los enlaces privados antiguos llevan a la app del puesto.
 const alPuesto = () => location.hash.startsWith('#clave=') && (location.replace(URL_PUESTO + location.hash), true);
@@ -95,9 +96,10 @@ const paginas = {
       + (avisosOn ? '<p class="nota seccion">Los avisos están activados en este celular.<br><button class="enlace" data-probar>Probar aviso</button> <button class="enlace" data-sonido>¿No suenan?</button> <button class="enlace" data-apagar>Apagar</button></p>' : '');
   },
   catalogo() {
-    const l = datos.estado.productos.filter(p => p.cat === cat);
-    return `<div class="pestanas" role="tablist">${[['poleras', 'Poleras'], ['cocina', 'Cocina']].map(([k, t]) => `<button role="tab" data-cat="${k}" aria-selected="${cat === k}">${t}</button>`).join('')}</div>
-      <h1 class="seccion">${cat === 'poleras' ? 'Rock en negro' : 'Para tu cocina'}</h1>
+    const l = datos.estado.productos.filter(p => p.cat === cat), otras = extras().filter(x => cuantos(x.id));
+    const boton = x => `<button role="tab" data-cat="${esc(x.id)}" aria-selected="${cat === x.id}">${esc(x.nombre)}</button>`;
+    return `<div role="tablist" aria-label="Secciones"><div class="pestanas">${FIJAS.map(boton).join('')}</div>${otras.length ? `<div class="otras">${otras.map(boton).join('')}</div>` : ''}</div>
+      <h1 class="seccion">${cat === 'poleras' ? 'Rock en negro' : cat === 'cocina' ? 'Para tu cocina' : esc(nombreSeccion(cat))}</h1>
       <div class="rejilla">${l.map(p => `<div class="prod ${p.agotado ? 'agotado' : ''}"><button class="ver" data-prod="${esc(p.id)}"><span class="f">${img(p.foto)}${p.video ? `<span class="con-video" title="Tiene video">${I.play}</span>` : ''}</span>${p.agotado || p.nuevo ? `<span class="sello">${p.agotado ? 'Agotado' : 'Nuevo'}</span>` : ''}
         <span class="precio">${plata(p.precio)}</span><span class="nom">${esc(p.nombre)}</span></button><button class="parlante" data-oir="p:${esc(p.id)}" aria-label="Escuchar a Don Nano: ${esc(p.nombre)}">${I.parlante}</button></div>`).join('') || '<p>Todavía no hay productos aquí.</p>'}</div>`;
   },
@@ -115,7 +117,8 @@ let ultimaRuta;
 function dibujar() {
   if (!datos.estado) return;
   let r = ruta(); if (!paginas[r]) r = 'novedades';
-  document.body.dataset.pagina = r === 'catalogo' ? cat : r;
+  if (!FIJAS.some(x => x.id === cat) && !cuantos(cat)) cat = 'poleras';
+  document.body.dataset.pagina = r !== 'catalogo' ? r : FIJAS.some(x => x.id === cat) ? cat : 'otra';
   $('#menu').innerHTML = RUTAS.map(([k, t]) => `<a href="#/${k}" ${k === r ? 'aria-current="page"' : ''}>${I[k]}${t}</a>`).join('');
   vista.innerHTML = paginas[r](); cargarFotos(vista); pintarAudio();
   if (ultimaRuta !== r) scrollTo(0, 0);
@@ -168,7 +171,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-oir],[data-prod],[data-cat],[data-avisos],[data-apagar],[data-compartir],[data-sonido],[data-cancion],[data-probar]'); if (!b) return;
   const d = b.dataset;
   if (d.oir) oir(d.oir); else if (d.prod) verProducto(d.prod); else if (d.compartir) compartir(d.compartir);
-  else if (d.cat) { cat = d.cat; localStorage.setItem('dn-cat', cat); dibujar(); $(`[data-cat=${cat}]`)?.focus({ preventScroll: true }); }
+  else if (d.cat) { cat = d.cat; localStorage.setItem('dn-cat', cat); const x = $('.otras')?.scrollLeft; dibujar(); if ($('.otras')) $('.otras').scrollLeft = x; $(`[data-cat="${CSS.escape(cat)}"]`)?.focus({ preventScroll: true }); }
   else if ('avisos' in d) pedirAvisos(b);
   else if ('probar' in d) probarAviso(); else if ('sonido' in d) ayudaSonido(); else if ('cancion' in d) cancion();
   else if ('apagar' in d) apagarAvisos().catch(() => {}).then(() => { avisosOn = false; dibujar(); });

@@ -13,18 +13,21 @@ export function comoInstalar(motivo = '') {
 }
 export async function prepararInstalar(f) {
   ficha = f;
-  const b = $('#instalar'), marca = 'dn-instalada-' + f.id;
-  const ya = () => { localStorage.setItem(marca, 1); pregunta = null; b.hidden = true; };
-  // Chrome solo ofrece instalar cuando la app NO está. Si la ofrece, se borró del teléfono y el botón vuelve.
-  addEventListener('beforeinstallprompt', e => { e.preventDefault(); if (instalada()) return; pregunta = e; localStorage.removeItem(marca); b.hidden = false; });
+  const b = $('#instalar'), otra = $('#reinstalar'), marca = 'dn-instalada-' + f.id, anotada = () => !!localStorage.getItem(marca);
+  const ya = () => { localStorage.setItem(marca, 1); pregunta = null; b.hidden = otra.hidden = true; };
+  const relacionada = async () => !!(await navigator.getInstalledRelatedApps?.().catch(() => []))?.length;
+  // Una vez instalada, el botón no vuelve. Si Chrome la ofrece de nuevo es porque la borraron: queda solo un enlace discreto al pie.
+  addEventListener('beforeinstallprompt', async e => {
+    e.preventDefault(); if (instalada()) return; pregunta = e;
+    if (await relacionada()) return ya();
+    b.hidden = anotada(); otra.hidden = !anotada();
+  });
   addEventListener('appinstalled', () => { ya(); aviso(`${f.nombre} quedó en tu pantalla de inicio`); f.alInstalar?.(); });
-  b.onclick = async () => {
+  b.onclick = otra.onclick = async () => {
     if (!pregunta) return comoInstalar();
     const p = pregunta; pregunta = null; p.prompt();
     if ((await p.userChoice).outcome === 'accepted') ya();
   };
-  if (instalada()) return ya();
-  b.hidden = 'onbeforeinstallprompt' in window && !!localStorage.getItem(marca);
-  const l = await navigator.getInstalledRelatedApps?.().catch(() => []);
-  if (l?.length && !pregunta) ya();
+  if (instalada() || await relacionada()) return ya();
+  if (!pregunta) b.hidden = anotada();
 }

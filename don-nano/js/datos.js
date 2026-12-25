@@ -108,8 +108,8 @@ export async function iniciar() {
 }
 
 export async function guardarEstado(sk, estado) {
-  const { dias, ...resto } = estado; // "dias" era el calendario antiguo
-  const limpio = { ...resto, novedades: estado.novedades.slice(0, 25), semanas: estado.semanas.filter((s, i) => !i || !s.a || s.a >= hoy()) };
+  const resto = { ...estado }; delete resto.dias; // "dias" era el calendario antiguo
+  const limpio = { ...resto, secciones: (estado.secciones || []).filter(s => estado.productos.some(p => p.cat === s.id)), novedades: estado.novedades.slice(0, 25), semanas: estado.semanas.filter((s, i) => !i || !s.a || s.a >= hoy()) };
   const ev = finalizeEvent({ kind: TIPO, created_at: Math.max(Math.floor(Date.now() / 1000), ultimo + 1), tags: [['d', ESTADO]], content: JSON.stringify(limpio) }, sk);
   if (ev.content.length > 60000) throw new Error('El catálogo quedó demasiado grande. Borra productos antiguos.');
   const n = await publicar(ev);

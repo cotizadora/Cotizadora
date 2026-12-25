@@ -5,6 +5,7 @@ import { datos, guardarEstado, subirMedia, media } from './datos.js';
 import { avisarATodos, telefonos, mismaLlave } from './avisos.js';
 import { VOCES, MAX_SEG, sintetizar, grabar, dictar, puedeDictar, achicarFoto, deArchivo } from './voz.js';
 import { achicarVideo, SEG_VIDEO } from './video.js';
+import { extras, todas, cuantos, nombreSeccion, limpiar, parecida, asegurar, juntar } from './secciones.js';
 import { audioPropio, audioProducto } from './audios.js';
 import { img, medio, cargarFotos, MARCA } from './piezas.js';
 import { semanas, proximaFeria, nombresDeFerias, DIAS, ORDEN } from './semana.js';
@@ -70,7 +71,7 @@ const P = {
   paso3: () => `${avance(3)}<h1>Precio y datos</h1>${campos(B.nuevo)}<button class="b todo grande" data-a4>Seguir</button>`,
   paso4() {
     const n = B.nuevo;
-    return `${avance(4)}<h1>Revisa y publica</h1><div class="oye">${medio({ foto: n.foto, video: n.clip && URL.createObjectURL(n.clip) }, '', 'revisa')}<h2>${esc(n.nombre)}</h2><p><b>${plata(n.precio)}</b>${n.desc ? `<br>${esc(n.desc)}` : ''}</p>
+    return `${avance(4)}<h1>Revisa y publica</h1><div class="oye">${medio({ foto: n.foto, video: n.clip && URL.createObjectURL(n.clip) }, '', 'revisa')}<h2>${esc(n.nombre)}</h2><p><b>${plata(n.precio)}</b>${n.desc ? `<br>${esc(n.desc)}` : ''}<br>Sección: ${esc(n.catNueva ? limpiar(n.catNueva) : nombreSeccion(n.cat))}</p>
         ${n.voz ? '<audio controls id="previa"></audio>' : '<p class="nota">Va sin audio grabado. En el catálogo lo lee la voz del celular de cada cliente.</p><button class="b hueco" data-decir-solo>Que lo diga la voz de la app</button><div id="prog"></div>'}</div>
       <button class="b rojo todo grande" data-publicar-alta="1">${I.megafono} Publicar y avisar</button>
       <button class="b hueco" data-publicar-alta="">Publicar sin avisar</button><p class="nota">Con aviso, sale en Novedades y suena en los celulares. Sin aviso, solo queda en el catálogo.</p>`;
@@ -111,8 +112,13 @@ const P = {
       <button class="b todo" data-guardar-sem>Guardar cambio</button>${B.i ? '<button class="b hueco" data-quitar-sem>Quitar este cambio</button>' : ''}`;
   },
   productos() {
-    return `<h1>Mis productos</h1><button class="b" data-ir="paso1">Agregar producto</button>${['poleras', 'cocina'].map(c => `<section><h2>${c === 'poleras' ? 'Poleras' : 'Cocina'}</h2><ul class="lista prods">${datos.estado.productos.filter(p => p.cat === c).map(p =>
+    return `<h1>Mis productos</h1><button class="b" data-ir="paso1">Agregar producto</button>${extras().length ? '<button class="b hueco" data-ir="secciones">Ordenar las secciones</button>' : ''}${todas().filter(c => cuantos(c.id)).map(c => `<section><h2>${esc(c.nombre)}</h2><ul class="lista prods">${datos.estado.productos.filter(p => p.cat === c.id).map(p =>
       `<li>${foto(p.foto).replace('<img', '<img class="mini"')}<span class="crece"><b>${esc(p.nombre)}</b>${plata(p.precio)}${p.agotado ? ', agotado' : ''}</span><span class="acc"><button class="b chico hueco" data-oir-prod="${esc(p.id)}" aria-pressed="false" aria-label="Escuchar el audio de ${esc(p.nombre)}">${I.parlante}</button><button class="b chico rojo" data-avisar="${esc(p.id)}">Avisar</button><button class="b chico hueco" data-editar="${esc(p.id)}">Editar</button></span></li>`).join('')}</ul></section>`).join('')}`;
+  },
+  secciones() {
+    return `<h1>Mis secciones</h1><p>Poleras y Cocina van siempre primero. A las demás les puedes cambiar el nombre, o juntar dos en una.</p>
+      ${extras().map(x => `<section class="oye"><label class="c"><span>Nombre (${cuantos(x.id)} ${cuantos(x.id) === 1 ? 'producto' : 'productos'})</span><input maxlength="24" id="s-${esc(x.id)}" value="${esc(x.nombre)}"></label><button class="b" data-renombrar="${esc(x.id)}">Guardar nombre</button>
+        <label class="c"><span>Juntar con otra</span><select data-juntar="${esc(x.id)}"><option value="">Elige la sección</option>${todas().filter(y => y.id !== x.id).map(y => `<option value="${esc(y.id)}">${esc(y.nombre)}</option>`).join('')}</select></label><div></div></section>`).join('') || '<p>Todavía no hay otras secciones. Se crean al agregar un producto.</p>'}`;
   },
   editar() {
     return `<h1>Editar producto</h1>${ficha(B.nuevo)}
@@ -140,7 +146,8 @@ const tarjetaMedio = () => `<div class="oye inicio-alta">${avance(1)}<p><b>Parte
   <div id="carga"></div><p class="nota">Del video se usan los primeros ${SEG_VIDEO} segundos, sin su sonido.</p></div>`;
 const campos = n => `<label class="c"><span>Precio</span><input id="precio" class="precio-g" inputmode="numeric" placeholder="$" value="${n.precio ? plata(n.precio) : ''}"></label>
   <label class="c"><span>Nombre</span><input id="nombre" maxlength="60" placeholder="Ej: Polera calavera" value="${esc(n.nombre)}"></label>
-  <label class="c"><span>¿Dónde va?</span><select id="cat"><option value="poleras" ${n.cat === 'poleras' ? 'selected' : ''}>Poleras</option><option value="cocina" ${n.cat === 'cocina' ? 'selected' : ''}>Cocina</option></select></label>
+  ${n.catNueva === undefined ? `<label class="c"><span>¿En qué sección va?</span><select id="cat">${todas().map(x => `<option value="${esc(x.id)}" ${x.id === n.cat ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}<option value="+">Crear otra sección…</option></select></label>`
+    : `<label class="c"><span>Nombre de la sección nueva</span><input id="catNueva" maxlength="24" placeholder="Ej: Juguetes" value="${esc(n.catNueva)}"></label><button class="texto" data-cat-lista>Elegir una sección que ya existe</button>`}
   <label class="c"><span>Descripción (opcional)</span><input id="desc" maxlength="160" placeholder="Ej: Tallas S a XL" value="${esc(n.desc)}"></label>`;
 const ficha = n => `<div class="panel" style="padding:0;gap:14px">${medio({ foto: n.foto, video: n.clip ? URL.createObjectURL(n.clip) : n.video }, '', 'revisa')}<label class="b hueco">${I.galeria} Cambiar foto o video<input type="file" accept="image/*,video/*" data-medio hidden></label><div id="carga"></div>${campos(n)}</div>`;
 function filasSemana() {
@@ -173,6 +180,7 @@ const textoTel = () => tel === 0 ? 'Todavía no hay celulares con avisos activad
 
 /* ---------- lo que pasa después de pintar cada pantalla ---------- */
 const A = {
+  secciones() { V.querySelectorAll('[data-juntar]').forEach(e => { e.onchange = () => { e.closest('section').lastElementChild.innerHTML = e.value ? `<button class="b rojo todo" data-confirma-juntar="${esc(e.dataset.juntar)}" data-con="${esc(e.value)}">Pasar todo a ${esc(nombreSeccion(e.value))}</button>` : ''; }; }); },
   paso1: enlazar, paso2: previaNueva, paso3: previaNueva, paso4: previaNueva,
   inicio() { B = null; enlazar(); telefonos(llaves().publicar).then(l => { tel = l.length; const e = $('#tel'); if (e) e.textContent = textoTel(); }).catch(() => {}); },
   novedad() { const a = $('#previa'); if (a) a.src = URL.createObjectURL(B.audio); const m = $('details.mas'); if (m) m.ontoggle = () => { B.mas = m.open; }; $('#texto').oninput = e => { B.texto = e.target.value; if (B.voz !== 'app') B.otros.app = null; else if (B.audio) { B.audio = null; $('.oye')?.remove(); } }; const c = $('#cual'); if (c) c.onchange = () => { B.cual = +c.value; B.audio = null; pintar(); }; },
@@ -188,7 +196,12 @@ const A = {
 function enlazar() {
   V.querySelectorAll('[data-medio]').forEach(e => { e.onchange = () => { if (e.files[0]) recibirMedio(e.files[0]); }; });
   const n = B?.nuevo; if (!n || !$('#nombre')) return;
-  $('#nombre').oninput = e => { n.nombre = e.target.value; }; $('#desc').oninput = e => { n.desc = e.target.value; }; $('#cat').onchange = e => { n.cat = e.target.value; };
+  $('#nombre').oninput = e => { n.nombre = e.target.value; }; $('#desc').oninput = e => { n.desc = e.target.value; }; 
+  if ($('#cat')) $('#cat').onchange = e => { if (e.target.value !== '+') { n.cat = e.target.value; return; } n.catNueva = ''; mismoLugar(); $('#catNueva').focus(); };
+  if ($('#catNueva')) {
+    $('#catNueva').oninput = e => { n.catNueva = e.target.value; };
+    $('#catNueva').onchange = () => { const x = n.catNueva?.trim() && parecida(n.catNueva); if (!x) return; n.cat = x.id; delete n.catNueva; setTimeout(() => { if (B?.nuevo === n && $('#catNueva')) mismoLugar(); aviso(`Ya tienes la sección ${x.nombre}. Lo puse ahí.`); }, 150); };
+  }
   $('#precio').oninput = e => { n.precio = +e.target.value.replace(/\D/g, ''); }; $('#precio').onblur = e => { e.target.value = n.precio ? plata(n.precio) : ''; };
 }
 function previaNueva() { enlazar(); const a = $('#previa'); if (a && B.nuevo.voz) a.src = URL.createObjectURL(B.nuevo.voz); }
@@ -208,9 +221,9 @@ async function recibirMedio(f) {
     if (edita) mismoLugar(); else { B = { alta: true, nuevo: n }; ir('paso2'); }
   } catch (e) { console.warn(e); caja.innerHTML = ''; aviso(e.message, 5000); } finally { recibiendo = false; }
 }
-function revisar(n) { if (!n.nombre.trim()) throw new Error('Ponle un nombre al producto'); if (!n.precio) throw new Error('Falta el precio'); }
+function revisar(n) { if (!n.nombre.trim()) throw new Error('Ponle un nombre al producto'); if (!n.precio) throw new Error('Falta el precio'); if (n.catNueva !== undefined && !n.catNueva.trim()) throw new Error('Ponle nombre a la sección, o elige una que ya existe'); }
 async function listoProducto(n, dice = () => {}) {
-  const { blob, clip, voz, ...p } = n, sk = llaves().publicar;
+  const { blob, clip, voz, ...p } = n; delete p.catNueva; const sk = llaves().publicar;
   if (blob) p.foto = await subirMedia(sk, blob);
   if (voz) p.audio = await subirMedia(sk, voz);
   if (clip) p.video = await subirMedia(sk, clip, v => dice(`Subiendo el video ${Math.round(v * 100)}%`));
@@ -239,11 +252,20 @@ document.addEventListener('click', async ev => {
   let b = ev.target.closest('.panel button'); if (!b || !V?.contains(b)) return; const d = b.dataset;
   if (d.ir) { if (rec) await terminarGrabacion(); return ir(d.ir); }
   if (d.avisar) { B = nueva('mia'); B.producto = d.avisar; return ir('novedad'); }
+  if ('catLista' in d) { delete B.nuevo.catNueva; return mismoLugar(); }
+  if (d.renombrar || d.confirmaJuntar) return ocupado(b, 'Guardando…', async () => {
+    const e = copia(), de = d.renombrar || d.confirmaJuntar; let con = d.con;
+    if (d.renombrar) {
+      const n = limpiar($('#s-' + de).value); if (!n) throw new Error('Ponle un nombre a la sección');
+      const igual = parecida(n, e, de); if (igual) con = igual.id; else e.secciones.find(x => x.id === de).nombre = n;
+    }
+    const nom = con && nombreSeccion(con); if (con) juntar(de, con, e); await guardar(e); aviso(con ? `Quedó todo junto en ${nom}` : 'Nombre guardado'); pintar();
+  });
   if ('atras' in d) return history.back();
   if ('a4' in d) { try { revisar(B.nuevo); } catch (e) { return aviso(e.message); } return ir('paso4'); }
   if ('decirSolo' in d) return ocupado(b, 'Creando…', async () => { const x = B; x.nuevo.voz = await decir(guion(x.nuevo), VOCES[0][0]); if (B === x && pag === 'paso4') mismoLugar(); });
   if ('publicarAlta' in d) return ocupado(b, 'Publicando…', async () => {
-    const x = B, p = await listoProducto(x.nuevo, t => { if (b.isConnected) b.textContent = t; }), e = copia(); e.productos.unshift(p);
+    const x = B, p = await listoProducto(x.nuevo, t => { if (b.isConnected) b.textContent = t; }), e = copia(); if (x.nuevo.catNueva) p.cat = asegurar(x.nuevo.catNueva, e); e.productos.unshift(p);
     if (d.publicarAlta) return lanzar(e, p, p.audio ? '' : `Llegó a mi puesto: ${p.nombre}, a ${plata(p.precio)}.${p.desc ? ' ' + p.desc : ''}`, p.audio || null);
     await guardar(e); B = { res: { callado: true } }; ir('enviado');
   });
@@ -285,7 +307,7 @@ document.addEventListener('click', async ev => {
   if (d.editar !== undefined) { const p = datos.estado.productos.find(x => x.id === d.editar); if (!p) return; B = { es: true, nuevo: { ...p } }; return ir('editar'); }
   if ('guardarProd' in d) return ocupado(b, 'Guardando…', async () => {
     if (rec) await terminarGrabacion();
-    revisar(B.nuevo); const voz = B.nuevo.voz; if (B.es) B.nuevo.agotado = $('#agotado').checked || undefined; const p = await listoProducto(B.nuevo, t => { if (b.isConnected) b.textContent = t; }), e = copia(), i = e.productos.findIndex(x => x.id === p.id);
+    revisar(B.nuevo); const voz = B.nuevo.voz; if (B.es) B.nuevo.agotado = $('#agotado').checked || undefined; const p = await listoProducto(B.nuevo, t => { if (b.isConnected) b.textContent = t; }), e = copia(), i = e.productos.findIndex(x => x.id === p.id); if (B.nuevo.catNueva) p.cat = asegurar(B.nuevo.catNueva, e);
     if (i < 0) e.productos.unshift(p); else e.productos[i] = p; 
     if (d.guardarProd === 'audio' && voz) { b.textContent = 'Avisando…'; return lanzar(e, e.productos.find(x => x.id === p.id), '', p.audio); }
     if (d.guardarProd === 'sin') { b.textContent = 'Avisando…'; return lanzar(e, e.productos.find(x => x.id === p.id), `Llegó a mi puesto: ${p.nombre}, a ${plata(p.precio)}.${p.desc ? ' ' + p.desc : ''}`, null); }
